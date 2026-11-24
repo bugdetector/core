@@ -3,6 +3,9 @@
 namespace CoreDB\Kernel;
 
 use Exception;
+use PDOException;
+use Src\Entity\Translation;
+use Throwable;
 
 abstract class ServiceController extends BaseController
 {
@@ -146,9 +149,50 @@ abstract class ServiceController extends BaseController
                 if ($response) {
                     $response_data["data"] = $response;
                 }
+            } catch (PDOException $ex) {
+                error_log(sprintf(
+                    "[CoreDB] Database error in %s::%s: %s in %s:%d",
+                    static::class,
+                    (string) $this->method,
+                    $ex->getMessage(),
+                    $ex->getFile(),
+                    $ex->getLine()
+                ));
+                http_response_code(500);
+                $this->createMessage(
+                    Environment::isDev()
+                        ? $ex->getMessage()
+                        : Translation::getTranslation("an_error_occured")
+                );
             } catch (Exception $ex) {
+                $message = $ex->getMessage();
+                if (!Environment::isDev() && stripos($message, "SQLSTATE") !== false) {
+                    error_log(sprintf(
+                        "[CoreDB] Sanitized SQLSTATE exception in %s::%s: %s",
+                        static::class,
+                        (string) $this->method,
+                        $message
+                    ));
+                    $message = Translation::getTranslation("an_error_occured");
+                }
                 http_response_code(400);
-                $this->createMessage($ex->getMessage());
+                $this->createMessage($message);
+            } catch (Throwable $ex) {
+                error_log(sprintf(
+                    "[CoreDB] Unhandled %s in %s::%s: %s in %s:%d",
+                    get_class($ex),
+                    static::class,
+                    (string) $this->method,
+                    $ex->getMessage(),
+                    $ex->getFile(),
+                    $ex->getLine()
+                ));
+                http_response_code(500);
+                $this->createMessage(
+                    Environment::isDev()
+                        ? $ex->getMessage()
+                        : Translation::getTranslation("an_error_occured")
+                );
             }
         } else {
             header('HTTP/1.0 404 Not Found');

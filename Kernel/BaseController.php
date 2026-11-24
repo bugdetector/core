@@ -3,12 +3,14 @@
 namespace CoreDB\Kernel;
 
 use Exception;
+use PDOException;
 use Src\BaseTheme\BaseTheme;
 use Src\Entity\Translation;
 use Src\Entity\Variable;
 use Src\Theme\ThemeInteface;
 use Src\Views\AlertMessage;
 use Src\Views\ViewGroup;
+use Throwable;
 
 abstract class BaseController implements ControllerInterface
 {
@@ -142,8 +144,45 @@ abstract class BaseController implements ControllerInterface
             if ($this->method && method_exists($this, $this->method)) {
                 $this->{$this->method}();
             }
+        } catch (PDOException $ex) {
+            error_log(sprintf(
+                "[CoreDB] Database error in %s::%s: %s",
+                static::class,
+                (string) $this->method,
+                $ex->getMessage()
+            ));
+            $this->createMessage(
+                Environment::isDev()
+                    ? $ex->getMessage()
+                    : Translation::getTranslation("an_error_occured")
+            );
         } catch (Exception $ex) {
-            $this->createMessage($ex->getMessage());
+            $message = $ex->getMessage();
+            if (!Environment::isDev() && stripos($message, "SQLSTATE") !== false) {
+                error_log(sprintf(
+                    "[CoreDB] Sanitized SQLSTATE exception in %s::%s: %s",
+                    static::class,
+                    (string) $this->method,
+                    $message
+                ));
+                $message = Translation::getTranslation("an_error_occured");
+            }
+            $this->createMessage($message);
+        } catch (Throwable $ex) {
+            error_log(sprintf(
+                "[CoreDB] Unhandled %s in %s::%s: %s in %s:%d",
+                get_class($ex),
+                static::class,
+                (string) $this->method,
+                $ex->getMessage(),
+                $ex->getFile(),
+                $ex->getLine()
+            ));
+            $this->createMessage(
+                Environment::isDev()
+                    ? $ex->getMessage()
+                    : Translation::getTranslation("an_error_occured")
+            );
         }
     }
 

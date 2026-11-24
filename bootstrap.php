@@ -9,6 +9,47 @@ define("IS_CLI", php_sapi_name() === 'cli');
 
 Environment::load(__DIR__);
 
+ini_set("log_errors", "1");
+if (Environment::isDev()) {
+    ini_set("display_errors", "1");
+    ini_set("display_startup_errors", "1");
+} else {
+    ini_set("display_errors", "0");
+    ini_set("display_startup_errors", "0");
+    if (!IS_CLI) {
+        set_exception_handler(static function (\Throwable $ex): void {
+            error_log(sprintf(
+                "[CoreDB] Uncaught %s: %s in %s:%d\n%s",
+                get_class($ex),
+                $ex->getMessage(),
+                $ex->getFile(),
+                $ex->getLine(),
+                $ex->getTraceAsString()
+            ));
+            if (!headers_sent()) {
+                http_response_code(500);
+            }
+            $accept = (string) ($_SERVER["HTTP_ACCEPT"] ?? "");
+            $contentType = (string) ($_SERVER["CONTENT_TYPE"] ?? "");
+            $wantsJson = stripos($accept, "application/json") !== false
+                || stripos($contentType, "application/json") !== false;
+            if ($wantsJson) {
+                if (!headers_sent()) {
+                    header("Content-Type: application/json");
+                }
+                echo json_encode([
+                    "data" => null,
+                    "messages" => [
+                        \CoreDB\Kernel\Messenger::ERROR => ["An error occurred."]
+                    ]
+                ]);
+            } else {
+                echo "An error occurred.";
+            }
+        });
+    }
+}
+
 try {
     if (!IS_CLI) {
         $host = \CoreDB::baseHost();
@@ -51,6 +92,11 @@ try {
 } catch (DatabaseInstallationException $ex) {
     // Tables are missing: the database has not been installed yet.
     http_response_code(503);
-    echo $ex->getMessage() . PHP_EOL
-        . "Install the database with: php bin/console.php config:import";
+    if (Environment::isDev()) {
+        echo $ex->getMessage() . PHP_EOL
+            . "Install the database with: php bin/console.php config:import";
+    } else {
+        error_log("[CoreDB] DatabaseInstallationException: " . $ex->getMessage());
+        echo "Service temporarily unavailable.";
+    }
 }
