@@ -20,6 +20,7 @@ abstract class ServiceController extends BaseController
      */
     public function __construct(array $arguments)
     {
+        $this->sendSecurityHeaders();
         header('Access-Control-Allow-Origin: ' . FRONTEND_URL);
         header("Access-Control-Allow-Credentials: true");
         if ($_SERVER['REQUEST_METHOD'] == 'OPTIONS') {
@@ -108,5 +109,10 @@ abstract class ServiceController extends BaseController
     public static function getTemplateDirectories(): array
     {
         return [];
+    }
+
+    protected function getContentSecurityPolicy(): string
+    {
+        return "default-src 'none'; frame-ancestors 'none'";
     }
 }

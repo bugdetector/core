@@ -17,6 +17,7 @@ abstract class BaseController implements ControllerInterface
     public $method;
 
     public string $title = "";
+    public string $cspNonce = "";
     public array $metaTags = [];
     public $js_files = [];
     public $js_codes = [];
@@ -55,6 +56,8 @@ abstract class BaseController implements ControllerInterface
      */
     public function __construct(array $arguments)
     {
+        $this->cspNonce = base64_encode(random_bytes(16));
+        $this->sendSecurityHeaders();
         $this->arguments = $arguments;
         $this->method = isset($this->arguments[0]) ? $this->arguments[0] : null;
         $siteName = Variable::getByKey("site_name")->value->getValue();
@@ -180,5 +183,53 @@ abstract class BaseController implements ControllerInterface
     public function addFrontendTranslation($translation_key)
     {
         $this->frontend_translations[$translation_key] = Translation::getTranslation($translation_key);
+    }
+
+    protected function getContentSecurityPolicy(): string
+    {
+        return implode("; ", [
+            "default-src 'self'",
+            "script-src 'self' 'nonce-{$this->cspNonce}'",
+            "style-src 'self' 'nonce-{$this->cspNonce}'",
+            "img-src 'self' data: blob:",
+            "font-src 'self' data:",
+            "connect-src 'self'",
+            "frame-ancestors 'self'",
+            "object-src 'none'",
+            "base-uri 'self'"
+        ]);
+    }
+
+    protected function getSecurityHeaders(): array
+    {
+        $headers = [
+            "X-Content-Type-Options" => "nosniff",
+            "Referrer-Policy" => "strict-origin-when-cross-origin",
+            "Permissions-Policy" => "geolocation=(), microphone=(), camera=(), payment=(), usb=()",
+            "Cross-Origin-Opener-Policy" => "same-origin",
+            "Cross-Origin-Resource-Policy" => "same-origin",
+            "X-Frame-Options" => "SAMEORIGIN",
+            "Content-Security-Policy" => $this->getContentSecurityPolicy()
+        ];
+
+        $isHttps = (!empty($_SERVER["HTTPS"]) && $_SERVER["HTTPS"] !== "off")
+            || (($_SERVER["SERVER_PORT"] ?? null) == 443)
+            || (($_SERVER["HTTP_X_FORWARDED_PROTO"] ?? "") === "https");
+
+        if ($isHttps) {
+            $headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains";
+        }
+
+        return $headers;
+    }
+
+    public function sendSecurityHeaders(): void
+    {
+        if (headers_sent()) {
+            return;
+        }
+        foreach ($this->getSecurityHeaders() as $name => $value) {
+            header("{$name}: {$value}", true);
+        }
     }
 }
