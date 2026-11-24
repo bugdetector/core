@@ -50,7 +50,7 @@ fields:
     isUnique: true
     default: null
     comment: Email
-    length: '50'
+    length: '255'
   phone:
     type: short_text
     column_name: phone

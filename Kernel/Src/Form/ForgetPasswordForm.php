@@ -4,6 +4,7 @@ namespace Src\Form;
 
 use Src\Controller\ResetPasswordController;
 use Src\Entity\Translation;
+use Src\Entity\User;
 use Src\Form\Widget\CaptchaWidget;
 use Src\Form\Widget\InputWidget;
 use Src\Lib\CaptchaService;
@@ -23,6 +24,7 @@ class ForgetPasswordForm extends Form
                 ->setLabel(Translation::getTranslation("email"))
                 ->addClass("form-control-user")
                 ->addAttribute("placeholder", Translation::getTranslation("email"))
+                ->addAttribute("maxlength", (string) User::MAX_EMAIL_LENGTH)
                 ->addAttribute("required", "true")
         );
         $this->addField(
@@ -46,7 +48,7 @@ class ForgetPasswordForm extends Form
     public function validate(): bool
     {
         $email = $this->request["email"] ?? null;
-        if (!is_string($email) || !filter_var(trim($email), FILTER_VALIDATE_EMAIL)) {
+        if (!is_string($email) || !User::validateEmail($email)) {
             $this->setError("email", Translation::getTranslation("enter_valid_mail"));
         }
 

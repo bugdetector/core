@@ -63,6 +63,7 @@ verify_code: 'Verify Code'
 invalid_otp: 'Invalid or expired verification code.'
 captcha: 'Security Code'
 invalid_captcha: 'Invalid security code.'
+username_max_length: 'Username must be at most %d characters.'
 sorry: Sorry
 page_not_found: 'Page Not Found'
 insert_success: 'Record inserted succesfully.'

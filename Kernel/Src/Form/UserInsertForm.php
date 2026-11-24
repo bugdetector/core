@@ -41,6 +41,25 @@ class UserInsertForm extends InsertForm
     public function validate(): bool
     {
         $parent_check = parent::validate();
+        $entityData = $this->request[$this->object->entityName] ?? [];
+        if (
+            isset($entityData["username"]) &&
+            (!is_string($entityData["username"]) || !User::validateUsername($entityData["username"]))
+        ) {
+            $this->setError(
+                $this->object->entityName . "[username]",
+                Translation::getTranslation("username_max_length", [User::MAX_USERNAME_LENGTH])
+            );
+        }
+        if (
+            isset($entityData["email"]) &&
+            (!is_string($entityData["email"]) || !User::validateEmail($entityData["email"]))
+        ) {
+            $this->setError(
+                $this->object->entityName . "[email]",
+                Translation::getTranslation("enter_valid_mail")
+            );
+        }
         if ($this->request[$this->object->entityName]["password"]) {
             $current_user = \CoreDB::currentUser();
             if ($current_user->ID->getValue() == $this->object->ID->getValue()) {

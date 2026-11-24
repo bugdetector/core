@@ -63,6 +63,7 @@ verify_code: 'Kodu Doğrula'
 invalid_otp: 'Doğrulama kodu geçersiz veya süresi dolmuş.'
 captcha: 'Güvenlik Kodu'
 invalid_captcha: 'Güvenlik kodu hatalı.'
+username_max_length: 'Kullanıcı adı en fazla %d karakter olmalıdır.'
 sorry: Maalesef
 page_not_found: 'Sayfa Bulunamadı.'
 insert_success: 'Kayıt başarıyla eklendi.'

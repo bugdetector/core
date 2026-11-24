@@ -91,6 +91,12 @@ class ProfileForm extends Form
         ) {
             $this->setError("form_id", Translation::getTranslation("invalid_operation"));
         }
+        if (
+            isset($this->request["profile"]["email"]) &&
+            (!is_string($this->request["profile"]["email"]) || !User::validateEmail($this->request["profile"]["email"]))
+        ) {
+            $this->setError("profile[email]", Translation::getTranslation("enter_valid_mail"));
+        }
         if ($this->request["profile"]["password"]) {
             if (!password_verify($this->request["current_pass"], $this->user->password)) {
                 $this->setError(
