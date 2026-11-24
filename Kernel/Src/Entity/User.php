@@ -289,19 +289,87 @@ class User extends Model
 
     public static function getUserIp()
     {
-        $client  = @$_SERVER['HTTP_CLIENT_IP'];
-        $forward = @$_SERVER['HTTP_X_FORWARDED_FOR'];
-        $remote  = @$_SERVER['REMOTE_ADDR'];
+        $remote = isset($_SERVER['REMOTE_ADDR']) && is_string($_SERVER['REMOTE_ADDR'])
+            ? trim($_SERVER['REMOTE_ADDR'])
+            : '';
 
-        if (filter_var($client, FILTER_VALIDATE_IP)) {
-            $ip = $client;
-        } elseif (filter_var($forward, FILTER_VALIDATE_IP)) {
-            $ip = $forward;
-        } else {
-            $ip = $remote;
+        if ($remote === '' || !filter_var($remote, FILTER_VALIDATE_IP)) {
+            return $remote;
         }
 
-        return $ip;
+        $trustedProxies = defined('TRUSTED_PROXIES') && is_array(TRUSTED_PROXIES)
+            ? TRUSTED_PROXIES
+            : [];
+
+        if (
+            !empty($trustedProxies) &&
+            self::isTrustedProxy($remote, $trustedProxies) &&
+            isset($_SERVER['HTTP_X_FORWARDED_FOR']) &&
+            is_string($_SERVER['HTTP_X_FORWARDED_FOR'])
+        ) {
+            $forwardedIps = array_reverse(
+                array_map('trim', explode(',', $_SERVER['HTTP_X_FORWARDED_FOR']))
+            );
+            foreach ($forwardedIps as $candidate) {
+                if (!filter_var($candidate, FILTER_VALIDATE_IP)) {
+                    break;
+                }
+                if (!self::isTrustedProxy($candidate, $trustedProxies)) {
+                    return $candidate;
+                }
+            }
+        }
+
+        return $remote;
+    }
+
+    private static function isTrustedProxy(string $ip, array $trustedProxies): bool
+    {
+        $ipBin = @inet_pton($ip);
+        if ($ipBin === false) {
+            return false;
+        }
+        $ipBits = strlen($ipBin) * 8;
+
+        foreach ($trustedProxies as $entry) {
+            $entry = trim((string) $entry);
+            if ($entry === '') {
+                continue;
+            }
+            if (!str_contains($entry, '/')) {
+                $entryBin = @inet_pton($entry);
+                if ($entryBin !== false && $entryBin === $ipBin) {
+                    return true;
+                }
+                continue;
+            }
+            [$subnet, $prefix] = explode('/', $entry, 2);
+            $subnetBin = @inet_pton($subnet);
+            if ($subnetBin === false || strlen($subnetBin) !== strlen($ipBin)) {
+                continue;
+            }
+            if (!ctype_digit($prefix)) {
+                continue;
+            }
+            $prefixLen = (int) $prefix;
+            if ($prefixLen < 0 || $prefixLen > $ipBits) {
+                continue;
+            }
+            $fullBytes = intdiv($prefixLen, 8);
+            $remainingBits = $prefixLen % 8;
+            if ($fullBytes > 0 && substr($ipBin, 0, $fullBytes) !== substr($subnetBin, 0, $fullBytes)) {
+                continue;
+            }
+            if ($remainingBits > 0) {
+                $mask = (0xFF << (8 - $remainingBits)) & 0xFF;
+                if ((ord($ipBin[$fullBytes]) & $mask) !== (ord($subnetBin[$fullBytes]) & $mask)) {
+                    continue;
+                }
+            }
+            return true;
+        }
+
+        return false;
     }
 
     public static function blockIpAddress()
