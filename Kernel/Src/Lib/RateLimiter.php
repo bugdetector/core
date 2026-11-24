@@ -28,15 +28,16 @@ class RateLimiter
     }
 
     /**
-     * Records an attempt if within limits (per-minute and per-hour) and returns true.
-     * Returns false without recording when either limit is exceeded.
+     * Records an attempt if within limits (per-minute, per-hour, and optional cooldown) and returns true.
+     * Returns false without recording when any limit or cooldown is exceeded.
      */
     public function attempt(
         string $scope,
         string $identifier,
         int $maxPerMinute = 5,
         int $maxPerHour = 10,
-        ?int $now = null
+        ?int $now = null,
+        int $cooldownSeconds = 0
     ): bool {
         $now = $now ?? time();
         $cacheKey = hash("sha256", $scope . ":" . $identifier);
@@ -50,6 +51,13 @@ class RateLimiter
                     $decoded,
                     static fn ($ts) => is_int($ts) && $ts > ($now - 3600)
                 ));
+            }
+        }
+
+        if ($cooldownSeconds > 0 && !empty($timestamps)) {
+            $lastAttempt = max($timestamps);
+            if (($now - $lastAttempt) < $cooldownSeconds) {
+                return false;
             }
         }
 

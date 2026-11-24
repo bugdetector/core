@@ -61,6 +61,8 @@ enter_otp_code: 'Enter Verification Code'
 otp_code: 'Verification Code'
 verify_code: 'Verify Code'
 invalid_otp: 'Invalid or expired verification code.'
+captcha: 'Security Code'
+invalid_captcha: 'Invalid security code.'
 sorry: Sorry
 page_not_found: 'Page Not Found'
 insert_success: 'Record inserted succesfully.'

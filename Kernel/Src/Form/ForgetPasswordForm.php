@@ -4,7 +4,9 @@ namespace Src\Form;
 
 use Src\Controller\ResetPasswordController;
 use Src\Entity\Translation;
+use Src\Form\Widget\CaptchaWidget;
 use Src\Form\Widget\InputWidget;
+use Src\Lib\CaptchaService;
 use Src\Lib\PasswordResetService;
 
 class ForgetPasswordForm extends Form
@@ -21,6 +23,12 @@ class ForgetPasswordForm extends Form
                 ->setLabel(Translation::getTranslation("email"))
                 ->addClass("form-control-user")
                 ->addAttribute("placeholder", Translation::getTranslation("email"))
+                ->addAttribute("required", "true")
+        );
+        $this->addField(
+            CaptchaWidget::create("captcha")
+                ->setLabel(Translation::getTranslation("captcha"))
+                ->addAttribute("placeholder", Translation::getTranslation("captcha"))
                 ->addAttribute("required", "true")
         );
     }
@@ -40,6 +48,11 @@ class ForgetPasswordForm extends Form
         $email = $this->request["email"] ?? null;
         if (!is_string($email) || !filter_var(trim($email), FILTER_VALIDATE_EMAIL)) {
             $this->setError("email", Translation::getTranslation("enter_valid_mail"));
+        }
+
+        $captcha = $this->request["captcha"] ?? null;
+        if (!CaptchaService::validateCaptcha($captcha)) {
+            $this->setError("captcha", Translation::getTranslation("invalid_captcha"));
         }
 
         return empty($this->errors);

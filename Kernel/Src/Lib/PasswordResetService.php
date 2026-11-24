@@ -22,6 +22,7 @@ class PasswordResetService
 
     public const RATE_LIMIT_PER_MINUTE = 5;
     public const RATE_LIMIT_PER_HOUR = 10;
+    public const DEFAULT_COOLDOWN_SECONDS = 60;
 
     public const SCOPE_OTP_REQUEST = "password_reset_request";
     public const SCOPE_OTP_VERIFY = "password_reset_verify";
@@ -50,28 +51,42 @@ class PasswordResetService
         return hash_hmac("sha256", $userId . "|" . $secret, $salt);
     }
 
-    /**
-     * Checks rate limit for OTP request (per IP and per normalized email).
-     */
-    public function checkRequestRateLimit(string $email, ?string $ip = null, ?int $now = null): bool
+    public static function getCooldownSeconds(): int
     {
+        if (defined("PASSWORD_RESET_COOLDOWN_SECONDS")) {
+            return max(0, (int) PASSWORD_RESET_COOLDOWN_SECONDS);
+        }
+        return self::DEFAULT_COOLDOWN_SECONDS;
+    }
+
+    /**
+     * Checks rate limit and per-email cooldown for OTP request (per IP and per normalized email).
+     */
+    public function checkRequestRateLimit(
+        string $email,
+        ?string $ip = null,
+        ?int $now = null,
+        ?int $cooldownSeconds = null
+    ): bool {
         $ip = $ip ?? User::getUserIp();
         $normalizedEmail = mb_strtolower(trim($email));
+        $cooldown = $cooldownSeconds ?? self::getCooldownSeconds();
 
-        $ipAllowed = $this->rateLimiter->attempt(
-            self::SCOPE_OTP_REQUEST . ":ip",
-            $ip,
+        $emailAllowed = $this->rateLimiter->attempt(
+            self::SCOPE_OTP_REQUEST . ":email",
+            $normalizedEmail,
             self::RATE_LIMIT_PER_MINUTE,
             self::RATE_LIMIT_PER_HOUR,
-            $now
+            $now,
+            $cooldown
         );
-        if (!$ipAllowed) {
+        if (!$emailAllowed) {
             return false;
         }
 
         return $this->rateLimiter->attempt(
-            self::SCOPE_OTP_REQUEST . ":email",
-            $normalizedEmail,
+            self::SCOPE_OTP_REQUEST . ":ip",
+            $ip,
             self::RATE_LIMIT_PER_MINUTE,
             self::RATE_LIMIT_PER_HOUR,
             $now

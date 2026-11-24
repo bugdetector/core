@@ -61,6 +61,8 @@ enter_otp_code: 'Doğrulama Kodunu Girin'
 otp_code: 'Doğrulama Kodu'
 verify_code: 'Kodu Doğrula'
 invalid_otp: 'Doğrulama kodu geçersiz veya süresi dolmuş.'
+captcha: 'Güvenlik Kodu'
+invalid_captcha: 'Güvenlik kodu hatalı.'
 sorry: Maalesef
 page_not_found: 'Sayfa Bulunamadı.'
 insert_success: 'Kayıt başarıyla eklendi.'
