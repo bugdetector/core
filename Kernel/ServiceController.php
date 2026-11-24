@@ -49,7 +49,81 @@ abstract class ServiceController extends BaseController
      */
     public function checkAccess(): bool
     {
-        return \CoreDB::currentUser()->isLoggedIn() && boolval($this->method);
+        return \CoreDB::currentUser()->isLoggedIn()
+            && boolval($this->method)
+            && $this->validateOrigin();
+    }
+
+    /**
+     * Returns normalized allowed origins (scheme://host[:port]) for cookie-authenticated state-changing requests.
+     *
+     * @return string[]
+     */
+    protected function getAllowedOrigins(): array
+    {
+        $candidates = [];
+        if (defined("FRONTEND_URL") && is_string(FRONTEND_URL) && FRONTEND_URL !== "") {
+            $candidates[] = FRONTEND_URL;
+        }
+        if (defined("BASE_URL") && is_string(BASE_URL) && BASE_URL !== "") {
+            $candidates[] = BASE_URL;
+        }
+        if (defined("APP_URL") && is_string(APP_URL) && APP_URL !== "") {
+            $candidates[] = APP_URL;
+        }
+
+        $origins = [];
+        foreach ($candidates as $url) {
+            $origin = self::extractOrigin($url);
+            if ($origin !== null) {
+                $origins[] = $origin;
+            }
+        }
+
+        return array_values(array_unique($origins));
+    }
+
+    /**
+     * Validates Origin/Referer for cookie-authenticated state-changing requests to mitigate CSRF.
+     */
+    protected function validateOrigin(): bool
+    {
+        $method = strtoupper((string) ($_SERVER["REQUEST_METHOD"] ?? "GET"));
+        if (!in_array($method, ["POST", "PUT", "PATCH", "DELETE"], true)) {
+            return true;
+        }
+
+        $hasCookieAuth = isset($_COOKIE[session_name()]) || isset($_COOKIE["session-token"]);
+        if (!$hasCookieAuth) {
+            return true;
+        }
+
+        $sourceHeader = $_SERVER["HTTP_ORIGIN"] ?? ($_SERVER["HTTP_REFERER"] ?? null);
+        if (!is_string($sourceHeader) || trim($sourceHeader) === "") {
+            return false;
+        }
+
+        $requestOrigin = self::extractOrigin($sourceHeader);
+        if ($requestOrigin === null) {
+            return false;
+        }
+
+        return in_array($requestOrigin, $this->getAllowedOrigins(), true);
+    }
+
+    private static function extractOrigin(string $url): ?string
+    {
+        $parts = parse_url(trim($url));
+        if (!is_array($parts) || empty($parts["scheme"]) || empty($parts["host"])) {
+            return null;
+        }
+
+        $origin = strtolower($parts["scheme"]) . "://" . strtolower($parts["host"]);
+        if (isset($parts["port"])) {
+            $origin .= ":" . $parts["port"];
+        }
+
+        return $origin;
     }
 
     /**

@@ -50,7 +50,11 @@ abstract class Form extends View
 
     public function processForm()
     {
-        if (isset($this->request["form_id"]) && $this->request["form_id"] == $this->getFormId()) {
+        if (
+            isset($this->request["form_id"]) &&
+            is_string($this->request["form_id"]) &&
+            $this->request["form_id"] === $this->getFormId()
+        ) {
             if ($this->checkCsrfToken() && $this->validate() && empty($this->errors)) {
                 $this->submit();
             }
@@ -150,29 +154,46 @@ abstract class Form extends View
         ];
     }
 
-    protected function getCsrf(string $form_build_id, string $form_id)
+    protected function getCsrf(string $form_build_id, string $form_id): ?string
     {
-        if (isset($_SESSION[$form_build_id])) {
-            $encryption_key = $_SESSION[$form_build_id]["encryption_key"];
-            $value = $_SESSION[$form_build_id]["value"];
-
-            $decrypted_form_id = openssl_decrypt($form_build_id, self::ENCRYPTION_METHOD, $encryption_key);
-            if ($form_id != $decrypted_form_id) {
-                $this->setError("form_build_id", Translation::getTranslation("invalid_key"));
-            }
-            unset($_SESSION[$form_build_id]);
-            return $value;
+        if ($form_build_id === "" || !isset($_SESSION[$form_build_id]) || !is_array($_SESSION[$form_build_id])) {
+            return null;
         }
+
+        $encryption_key = $_SESSION[$form_build_id]["encryption_key"] ?? null;
+        $value = $_SESSION[$form_build_id]["value"] ?? null;
+        unset($_SESSION[$form_build_id]);
+
+        if (!is_string($encryption_key) || !is_string($value) || $value === "") {
+            return null;
+        }
+
+        $decrypted_form_id = openssl_decrypt($form_build_id, self::ENCRYPTION_METHOD, $encryption_key);
+        if (!is_string($decrypted_form_id) || !hash_equals($form_id, $decrypted_form_id)) {
+            $this->setError("form_build_id", Translation::getTranslation("invalid_key"));
+            return null;
+        }
+
+        return $value;
     }
 
     protected function checkCsrfToken(): bool
     {
-        if ($this->request["form_token"] == $this->getCsrf($this->request["form_build_id"], $this->getFormId())) {
-            return true;
-        } else {
+        $formBuildId = $this->request["form_build_id"] ?? null;
+        $formToken = $this->request["form_token"] ?? null;
+
+        if (!is_string($formBuildId) || $formBuildId === "" || !is_string($formToken) || $formToken === "") {
             $this->csrfTokenCheckFailed();
             return false;
         }
+
+        $expectedToken = $this->getCsrf($formBuildId, $this->getFormId());
+        if (!is_string($expectedToken) || $expectedToken === "" || !hash_equals($expectedToken, $formToken)) {
+            $this->csrfTokenCheckFailed();
+            return false;
+        }
+
+        return true;
     }
 
     protected function csrfTokenCheckFailed()

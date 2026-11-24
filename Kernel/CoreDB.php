@@ -338,10 +338,14 @@ class CoreDB
             setcookie(
                 "session-token",
                 $token,
-                strtotime($rememberMeTimeout),
-                SITE_ROOT ?: "/",
-                \CoreDB::baseHost(),
-                $_SERVER['SERVER_PORT'] == 443
+                [
+                    "expires" => strtotime($rememberMeTimeout),
+                    "path" => SITE_ROOT ?: "/",
+                    "domain" => \CoreDB::baseHost(),
+                    "secure" => self::isHttpsRequest(),
+                    "httponly" => true,
+                    "samesite" => "Lax",
+                ]
             );
         }
         $session->save();        
@@ -362,12 +366,23 @@ class CoreDB
             setcookie(
                 "session-token",
                 "",
-                0,
-                SITE_ROOT ?: "/",
-                \CoreDB::baseHost(),
-                $_SERVER['SERVER_PORT'] == 443
+                [
+                    "expires" => 0,
+                    "path" => SITE_ROOT ?: "/",
+                    "domain" => \CoreDB::baseHost(),
+                    "secure" => self::isHttpsRequest(),
+                    "httponly" => true,
+                    "samesite" => "Lax",
+                ]
             );
         }
+    }
+
+    private static function isHttpsRequest(): bool
+    {
+        return (!empty($_SERVER["HTTPS"]) && $_SERVER["HTTPS"] !== "off")
+            || (($_SERVER["SERVER_PORT"] ?? null) == 443)
+            || (($_SERVER["HTTP_X_FORWARDED_PROTO"] ?? "") === "https");
     }
 
     public static function database(): DatabaseDriver

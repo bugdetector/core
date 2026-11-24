@@ -25,6 +25,16 @@ try {
             $headers["Authorization"] = $httpAuthorizationHeader;
         }
         ini_set("session.use_strict_mode", "1");
+        $isHttps = (!empty($_SERVER["HTTPS"]) && $_SERVER["HTTPS"] !== "off")
+            || (($_SERVER["SERVER_PORT"] ?? null) == 443)
+            || (($_SERVER["HTTP_X_FORWARDED_PROTO"] ?? "") === "https");
+        session_set_cookie_params([
+            "lifetime" => 0,
+            "path" => (defined("SITE_ROOT") && SITE_ROOT !== "") ? SITE_ROOT : "/",
+            "secure" => $isHttps,
+            "httponly" => true,
+            "samesite" => "Lax",
+        ]);
         if (
             isset($headers["Authorization"]) &&
             is_string($headers["Authorization"]) &&
