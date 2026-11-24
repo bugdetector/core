@@ -76,12 +76,11 @@ class InputWidget extends FormWidget
 
     public function addFileKey($entityName, $id, $fieldName, $isNull = true): InputWidget
     {
-        $this->fileKey = new JWT();
-        $this->fileKey->setPayload([
+        $this->fileKey = JWT::createActionToken([
             "entity" => $entityName,
             "id" => $id,
             "field" => $fieldName
-        ]);
+        ], "file_upload");
         $this->isNull = $isNull;
         return $this;
     }

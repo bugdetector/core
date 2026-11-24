@@ -15,6 +15,7 @@ use InvalidArgumentException;
 class JWT
 {
     public const ALLOWED_ALGORITHMS = ["HS256", "HS384", "HS512"];
+    public const DEFAULT_ACTION_TTL = 3600;
 
     private string $alg;
     private string $typ;
@@ -152,6 +153,72 @@ class JWT
         );
 
         return hash_equals($expectedSignature, $signature);
+    }
+
+    /**
+     * Creates a short-lived JWT bound to the current authenticated user, session, and action.
+     *
+     * @param array $payload
+     * @param string $action
+     * @param int $ttlSeconds
+     * @return self
+     */
+    public static function createActionToken(
+        array $payload,
+        string $action,
+        int $ttlSeconds = self::DEFAULT_ACTION_TTL
+    ): self {
+        $userId = \CoreDB::currentUser()->ID->getValue();
+        $sessionId = session_id();
+
+        $jwt = new self();
+        $jwt->setPayload(array_merge($payload, [
+            "act" => $action,
+            "uid" => $userId,
+            "sid" => $sessionId !== "" ? hash("sha256", $sessionId) : "",
+            "exp" => time() + max(1, $ttlSeconds)
+        ]));
+
+        return $jwt;
+    }
+
+    /**
+     * Verifies a JWT string against an expected action and the current user/session binding.
+     *
+     * @param string $token
+     * @param string $expectedAction
+     * @return object
+     * @throws Exception
+     */
+    public static function verifyActionToken(string $token, string $expectedAction): object
+    {
+        $jwt = self::createFromString($token);
+        $payload = $jwt->getPayload();
+        if (!is_object($payload)) {
+            throw new Exception("Invalid JWT payload.");
+        }
+
+        if (!isset($payload->act) || !is_string($payload->act) || !hash_equals($expectedAction, $payload->act)) {
+            throw new Exception("Invalid token action.");
+        }
+
+        $currentUserId = \CoreDB::currentUser()->ID->getValue();
+        if (!isset($payload->uid) || (string) $payload->uid !== (string) $currentUserId) {
+            throw new Exception("Token user mismatch.");
+        }
+
+        $sessionId = session_id();
+        $expectedSidHash = $sessionId !== "" ? hash("sha256", $sessionId) : "";
+        if (
+            !isset($payload->sid) ||
+            !is_string($payload->sid) ||
+            $expectedSidHash === "" ||
+            !hash_equals($expectedSidHash, $payload->sid)
+        ) {
+            throw new Exception("Token session mismatch.");
+        }
+
+        return $payload;
     }
 
     /**

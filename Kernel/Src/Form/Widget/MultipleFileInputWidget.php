@@ -38,12 +38,11 @@ class MultipleFileInputWidget extends FormWidget
         $this->setReferenceClass($referenceClass);
         parent::__construct("{$this->baseObject->entityName}[{$this->referenceClassEntityName}]");
 
-        $this->fileKeyJwt = new JWT();
-        $this->fileKeyJwt->setPayload([
+        $this->fileKeyJwt = JWT::createActionToken([
             "entity" => $this->referenceClassEntityName,
             "id" => null,
             "field" => $this->getFileFieldNameOfReferenceClass()
-        ]);
+        ], "file_upload");
         $controller = CoreDB::controller();
         $controller->addJsFiles([
             "base_theme/assets/plugins/custom/draggable/draggable.bundle.js",
@@ -162,11 +161,10 @@ class MultipleFileInputWidget extends FormWidget
                     ->addClass("btn btn-icon btn-sm btn-primary")
                 );
             $row[] = $file->sizeConvertToString($file->file_size->getValue());
-            $removeKeyJwt = new JWT();
-            $removeKeyJwt->setPayload([
+            $removeKeyJwt = JWT::createActionToken([
                 "entity" => $referenceClassEntityName,
                 "id" => $fileInfo->ID->getValue()
-            ]);
+            ], "entity_delete");
             $row[] = Link::create(
                 "#",
                 TextElement::create(

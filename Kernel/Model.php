@@ -489,11 +489,10 @@ abstract class Model implements SearchableInterface
             ->addAttribute("data-table", $this->getTableName())
             ->addAttribute("data-id", $row["edit_actions"]);
         } else {
-            $removeKeyJwt = new JWT();
-            $removeKeyJwt->setPayload([
+            $removeKeyJwt = JWT::createActionToken([
                 "entity" => $this->entityName,
                 "id" => $row["edit_actions"]
-            ]);
+            ], "entity_delete");
             $deleteButton->addClass("entityrowdelete")
             ->addAttribute("data-entity-name", Translation::getTranslation(
                 $this->entityName
