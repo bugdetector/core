@@ -1,4 +1,4 @@
 password_reset:
   key: password_reset
-  en: '<p>You can reset your password using the link below.</p><p><a target="_blank" href="%s">%s</a></p>'
-  tr: '<p>Aşağıdaki bağlantıyı kullanarak şifrenizi sıfırlayabilirsiniz.</p><p><a target="_blank" href="%s">%s</a></p>'
+  en: '<p>Your password reset verification code is:</p><p><strong style="font-size:24px;letter-spacing:4px;">%s</strong></p><p>This code expires in 10 minutes.</p>'
+  tr: '<p>Şifre sıfırlama doğrulama kodunuz:</p><p><strong style="font-size:24px;letter-spacing:4px;">%s</strong></p><p>Bu kod 10 dakika içinde geçerliliğini yitirir.</p>'
