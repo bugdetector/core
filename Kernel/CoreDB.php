@@ -277,6 +277,9 @@ class CoreDB
                         if(strtotime($session->last_access->getValue()) < strtotime("-". $rememberMeTimeout)){
                             $session->delete();
                         } else {
+                            if (session_status() === PHP_SESSION_ACTIVE) {
+                                session_regenerate_id(true);
+                            }
                             self::$currentUser = $userClass::get([
                                 "ID" => $session->user->getValue(),
                                 "status" => User::STATUS_ACTIVE
@@ -299,12 +302,23 @@ class CoreDB
     }
 
     public static function userLogin(User $user, bool $rememberMe = false){
+        $oldSessionId = session_id();
+        if (session_status() === PHP_SESSION_ACTIVE) {
+            session_regenerate_id(true);
+        }
+        $newSessionId = session_id();
+        if ($oldSessionId !== "" && $oldSessionId !== $newSessionId) {
+            $oldSession = Session::get(["session_key" => $oldSessionId]);
+            if ($oldSession) {
+                $oldSession->delete();
+            }
+        }
         $user->last_access->setValue(\CoreDB::currentDate());
         $user->save();
         $_SESSION[BASE_URL . "-UID"] = $user->ID;
-        $session = Session::get(["session_key" => session_id()]) ?: new Session();
+        $session = Session::get(["session_key" => $newSessionId]) ?: new Session();
         $session->map([
-            "session_key" => session_id(),
+            "session_key" => $newSessionId,
             "ip_address" => User::getUserIp(),
             "user" => $user->ID->getValue(),
             "last_access" => \CoreDB::currentDate(),

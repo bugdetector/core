@@ -24,12 +24,14 @@ try {
         if (!@$headers["Authorization"] && $httpAuthorizationHeader) {
             $headers["Authorization"] = $httpAuthorizationHeader;
         }
-        if (@$headers["Authorization"] && !isset($_COOKIE[session_name()])) {
-            $sessionId = str_replace("Bearer ", "", $headers["Authorization"]);
-            if (strlen($sessionId) > ini_get("session.sid_length")) {
-                $sessionId = md5($sessionId);
-            }
-            session_id($sessionId);
+        ini_set("session.use_strict_mode", "1");
+        if (
+            isset($headers["Authorization"]) &&
+            is_string($headers["Authorization"]) &&
+            !isset($_COOKIE[session_name()]) &&
+            preg_match('/^Bearer\s+([A-Za-z0-9,-]{22,128})$/i', trim($headers["Authorization"]), $matches)
+        ) {
+            session_id($matches[1]);
         }
         session_start();
         CoreDB\Kernel\Router::getInstance()->route();
