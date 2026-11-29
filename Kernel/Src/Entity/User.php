@@ -11,6 +11,7 @@ use CoreDB\Kernel\Database\SelectQueryPreparerAbstract;
 use CoreDB\Kernel\EntityReference;
 use CoreDB\Kernel\Model;
 use Exception;
+use PDOException;
 use Src\Controller\LoginController;
 use Src\Form\UserInsertForm;
 use Src\Views\Link;
@@ -19,6 +20,8 @@ use Src\Views\TextElement;
 class User extends Model
 {
     public const DEFAULT_REMEMBER_ME_TIMEOUT = "1 week";
+    public const MAX_EMAIL_LENGTH = 254;
+    public const MAX_USERNAME_LENGTH = 20;
 
     /**
     * STATUS_ACTIVE description.
@@ -200,24 +203,67 @@ class User extends Model
 
     protected function insert()
     {
-        if (!$this->checkUsernameInsertAvailable()) {
+        $username = trim((string) $this->username->getValue());
+        $email = trim((string) $this->email->getValue());
+
+        if (!self::validateUsername($username)) {
+            throw new Exception(
+                Translation::getTranslation("username_max_length", [self::MAX_USERNAME_LENGTH])
+            );
+        } elseif (!$this->checkUsernameInsertAvailable()) {
             throw new Exception(Translation::getTranslation("username_exist"));
-        } elseif (!filter_var($this->email, FILTER_VALIDATE_EMAIL)) {
+        } elseif (!self::validateEmail($email)) {
             throw new Exception(Translation::getTranslation("enter_valid_mail"));
         } elseif (!$this->checkEmailInsertAvailable()) {
             throw new Exception(Translation::getTranslation("email_not_available"));
         }
-        return parent::insert();
+
+        try {
+            return parent::insert();
+        } catch (PDOException $ex) {
+            $this->rethrowUniqueViolation($ex);
+        }
     }
 
     protected function update()
     {
-        if (get_called_class() === User::class) {
-            if (!$this->checkEmailUpdateAvailable()) {
+        $username = trim((string) $this->username->getValue());
+        $email = trim((string) $this->email->getValue());
+
+        if ($username !== "" && !self::validateUsername($username)) {
+            throw new Exception(
+                Translation::getTranslation("username_max_length", [self::MAX_USERNAME_LENGTH])
+            );
+        }
+        if ($email !== "" && !self::validateEmail($email)) {
+            throw new Exception(Translation::getTranslation("enter_valid_mail"));
+        }
+        if (!$this->checkUsernameUpdateAvailable()) {
+            throw new Exception(Translation::getTranslation("username_exist"));
+        }
+        if (!$this->checkEmailUpdateAvailable()) {
+            throw new Exception(Translation::getTranslation("email_not_available"));
+        }
+
+        try {
+            return parent::update();
+        } catch (PDOException $ex) {
+            $this->rethrowUniqueViolation($ex);
+        }
+    }
+
+    private function rethrowUniqueViolation(PDOException $ex): never
+    {
+        if ((string) $ex->getCode() === "23000" || stripos($ex->getMessage(), "Duplicate entry") !== false) {
+            if (stripos($ex->getMessage(), "email") !== false) {
                 throw new Exception(Translation::getTranslation("email_not_available"));
             }
+            if (stripos($ex->getMessage(), "username") !== false) {
+                throw new Exception(Translation::getTranslation("username_exist"));
+            }
+            throw new Exception(Translation::getTranslation("an_error_occured"));
         }
-        return parent::update();
+        throw $ex;
     }
 
     public function save()
@@ -239,18 +285,48 @@ class User extends Model
 
     public function checkUsernameInsertAvailable(): bool
     {
-        return !(bool) self::getUserByUsername($this->username);
+        return !(bool) self::getUserByUsername((string) $this->username->getValue());
+    }
+
+    public function checkUsernameUpdateAvailable(): bool
+    {
+        $username = (string) $this->username->getValue();
+        if ($username === "") {
+            return true;
+        }
+        $user = self::getUserByUsername($username);
+        return !$user ? true : (string) $user->ID->getValue() === (string) $this->ID->getValue();
     }
 
     public function checkEmailInsertAvailable(): bool
     {
-        return !(bool) self::getUserByEmail($this->email);
+        return !(bool) self::getUserByEmail((string) $this->email->getValue());
     }
 
     public function checkEmailUpdateAvailable(): bool
     {
-        $user = self::getUserByEmail($this->email->getValue());
-        return !$user ? true : self::getUserByEmail($this->email->getValue())->ID->getValue() === $this->ID->getValue();
+        $email = (string) $this->email->getValue();
+        if ($email === "") {
+            return true;
+        }
+        $user = self::getUserByEmail($email);
+        return !$user ? true : (string) $user->ID->getValue() === (string) $this->ID->getValue();
+    }
+
+    public static function validateEmail(string $email): bool
+    {
+        $email = trim($email);
+        if ($email === "" || mb_strlen($email) > self::MAX_EMAIL_LENGTH) {
+            return false;
+        }
+
+        return filter_var($email, FILTER_VALIDATE_EMAIL) !== false;
+    }
+
+    public static function validateUsername(string $username): bool
+    {
+        $username = trim($username);
+        return $username !== "" && mb_strlen($username) <= self::MAX_USERNAME_LENGTH;
     }
 
     public static function validatePassword(string $password)
@@ -289,19 +365,87 @@ class User extends Model
 
     public static function getUserIp()
     {
-        $client  = @$_SERVER['HTTP_CLIENT_IP'];
-        $forward = @$_SERVER['HTTP_X_FORWARDED_FOR'];
-        $remote  = @$_SERVER['REMOTE_ADDR'];
+        $remote = isset($_SERVER['REMOTE_ADDR']) && is_string($_SERVER['REMOTE_ADDR'])
+            ? trim($_SERVER['REMOTE_ADDR'])
+            : '';
 
-        if (filter_var($client, FILTER_VALIDATE_IP)) {
-            $ip = $client;
-        } elseif (filter_var($forward, FILTER_VALIDATE_IP)) {
-            $ip = $forward;
-        } else {
-            $ip = $remote;
+        if ($remote === '' || !filter_var($remote, FILTER_VALIDATE_IP)) {
+            return $remote;
         }
 
-        return $ip;
+        $trustedProxies = defined('TRUSTED_PROXIES') && is_array(TRUSTED_PROXIES)
+            ? TRUSTED_PROXIES
+            : [];
+
+        if (
+            !empty($trustedProxies) &&
+            self::isTrustedProxy($remote, $trustedProxies) &&
+            isset($_SERVER['HTTP_X_FORWARDED_FOR']) &&
+            is_string($_SERVER['HTTP_X_FORWARDED_FOR'])
+        ) {
+            $forwardedIps = array_reverse(
+                array_map('trim', explode(',', $_SERVER['HTTP_X_FORWARDED_FOR']))
+            );
+            foreach ($forwardedIps as $candidate) {
+                if (!filter_var($candidate, FILTER_VALIDATE_IP)) {
+                    break;
+                }
+                if (!self::isTrustedProxy($candidate, $trustedProxies)) {
+                    return $candidate;
+                }
+            }
+        }
+
+        return $remote;
+    }
+
+    private static function isTrustedProxy(string $ip, array $trustedProxies): bool
+    {
+        $ipBin = @inet_pton($ip);
+        if ($ipBin === false) {
+            return false;
+        }
+        $ipBits = strlen($ipBin) * 8;
+
+        foreach ($trustedProxies as $entry) {
+            $entry = trim((string) $entry);
+            if ($entry === '') {
+                continue;
+            }
+            if (!str_contains($entry, '/')) {
+                $entryBin = @inet_pton($entry);
+                if ($entryBin !== false && $entryBin === $ipBin) {
+                    return true;
+                }
+                continue;
+            }
+            [$subnet, $prefix] = explode('/', $entry, 2);
+            $subnetBin = @inet_pton($subnet);
+            if ($subnetBin === false || strlen($subnetBin) !== strlen($ipBin)) {
+                continue;
+            }
+            if (!ctype_digit($prefix)) {
+                continue;
+            }
+            $prefixLen = (int) $prefix;
+            if ($prefixLen < 0 || $prefixLen > $ipBits) {
+                continue;
+            }
+            $fullBytes = intdiv($prefixLen, 8);
+            $remainingBits = $prefixLen % 8;
+            if ($fullBytes > 0 && substr($ipBin, 0, $fullBytes) !== substr($subnetBin, 0, $fullBytes)) {
+                continue;
+            }
+            if ($remainingBits > 0) {
+                $mask = (0xFF << (8 - $remainingBits)) & 0xFF;
+                if ((ord($ipBin[$fullBytes]) & $mask) !== (ord($subnetBin[$fullBytes]) & $mask)) {
+                    continue;
+                }
+            }
+            return true;
+        }
+
+        return false;
     }
 
     public static function blockIpAddress()

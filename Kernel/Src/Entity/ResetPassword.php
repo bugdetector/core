@@ -2,6 +2,7 @@
 
 namespace Src\Entity;
 
+use CoreDB\Kernel\Database\DataType\DateTime;
 use CoreDB\Kernel\Database\DataType\ShortText;
 use CoreDB\Kernel\Database\DataType\TableReference;
 use CoreDB\Kernel\Model;
@@ -14,7 +15,10 @@ use CoreDB\Kernel\Model;
 class ResetPassword extends Model
 {
     public TableReference $user;
+    public ShortText $otp_hash;
+    public DateTime $otp_expires_at;
     public ShortText $key;
+    public DateTime $expires_at;
 
     /**
      * @inheritdoc

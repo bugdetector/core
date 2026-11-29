@@ -3,6 +3,9 @@
 namespace CoreDB\Kernel;
 
 use Exception;
+use PDOException;
+use Src\Entity\Translation;
+use Throwable;
 
 abstract class ServiceController extends BaseController
 {
@@ -20,6 +23,7 @@ abstract class ServiceController extends BaseController
      */
     public function __construct(array $arguments)
     {
+        $this->sendSecurityHeaders();
         header('Access-Control-Allow-Origin: ' . FRONTEND_URL);
         header("Access-Control-Allow-Credentials: true");
         if ($_SERVER['REQUEST_METHOD'] == 'OPTIONS') {
@@ -48,7 +52,81 @@ abstract class ServiceController extends BaseController
      */
     public function checkAccess(): bool
     {
-        return \CoreDB::currentUser()->isLoggedIn() && boolval($this->method);
+        return \CoreDB::currentUser()->isLoggedIn()
+            && boolval($this->method)
+            && $this->validateOrigin();
+    }
+
+    /**
+     * Returns normalized allowed origins (scheme://host[:port]) for cookie-authenticated state-changing requests.
+     *
+     * @return string[]
+     */
+    protected function getAllowedOrigins(): array
+    {
+        $candidates = [];
+        if (defined("FRONTEND_URL") && is_string(FRONTEND_URL) && FRONTEND_URL !== "") {
+            $candidates[] = FRONTEND_URL;
+        }
+        if (defined("BASE_URL") && is_string(BASE_URL) && BASE_URL !== "") {
+            $candidates[] = BASE_URL;
+        }
+        if (defined("APP_URL") && is_string(APP_URL) && APP_URL !== "") {
+            $candidates[] = APP_URL;
+        }
+
+        $origins = [];
+        foreach ($candidates as $url) {
+            $origin = self::extractOrigin($url);
+            if ($origin !== null) {
+                $origins[] = $origin;
+            }
+        }
+
+        return array_values(array_unique($origins));
+    }
+
+    /**
+     * Validates Origin/Referer for cookie-authenticated state-changing requests to mitigate CSRF.
+     */
+    protected function validateOrigin(): bool
+    {
+        $method = strtoupper((string) ($_SERVER["REQUEST_METHOD"] ?? "GET"));
+        if (!in_array($method, ["POST", "PUT", "PATCH", "DELETE"], true)) {
+            return true;
+        }
+
+        $hasCookieAuth = isset($_COOKIE[session_name()]) || isset($_COOKIE["session-token"]);
+        if (!$hasCookieAuth) {
+            return true;
+        }
+
+        $sourceHeader = $_SERVER["HTTP_ORIGIN"] ?? ($_SERVER["HTTP_REFERER"] ?? null);
+        if (!is_string($sourceHeader) || trim($sourceHeader) === "") {
+            return false;
+        }
+
+        $requestOrigin = self::extractOrigin($sourceHeader);
+        if ($requestOrigin === null) {
+            return false;
+        }
+
+        return in_array($requestOrigin, $this->getAllowedOrigins(), true);
+    }
+
+    private static function extractOrigin(string $url): ?string
+    {
+        $parts = parse_url(trim($url));
+        if (!is_array($parts) || empty($parts["scheme"]) || empty($parts["host"])) {
+            return null;
+        }
+
+        $origin = strtolower($parts["scheme"]) . "://" . strtolower($parts["host"]);
+        if (isset($parts["port"])) {
+            $origin .= ":" . $parts["port"];
+        }
+
+        return $origin;
     }
 
     /**
@@ -71,9 +149,50 @@ abstract class ServiceController extends BaseController
                 if ($response) {
                     $response_data["data"] = $response;
                 }
+            } catch (PDOException $ex) {
+                error_log(sprintf(
+                    "[CoreDB] Database error in %s::%s: %s in %s:%d",
+                    static::class,
+                    (string) $this->method,
+                    $ex->getMessage(),
+                    $ex->getFile(),
+                    $ex->getLine()
+                ));
+                http_response_code(500);
+                $this->createMessage(
+                    Environment::isDev()
+                        ? $ex->getMessage()
+                        : Translation::getTranslation("an_error_occured")
+                );
             } catch (Exception $ex) {
+                $message = $ex->getMessage();
+                if (!Environment::isDev() && stripos($message, "SQLSTATE") !== false) {
+                    error_log(sprintf(
+                        "[CoreDB] Sanitized SQLSTATE exception in %s::%s: %s",
+                        static::class,
+                        (string) $this->method,
+                        $message
+                    ));
+                    $message = Translation::getTranslation("an_error_occured");
+                }
                 http_response_code(400);
-                $this->createMessage($ex->getMessage());
+                $this->createMessage($message);
+            } catch (Throwable $ex) {
+                error_log(sprintf(
+                    "[CoreDB] Unhandled %s in %s::%s: %s in %s:%d",
+                    get_class($ex),
+                    static::class,
+                    (string) $this->method,
+                    $ex->getMessage(),
+                    $ex->getFile(),
+                    $ex->getLine()
+                ));
+                http_response_code(500);
+                $this->createMessage(
+                    Environment::isDev()
+                        ? $ex->getMessage()
+                        : Translation::getTranslation("an_error_occured")
+                );
             }
         } else {
             header('HTTP/1.0 404 Not Found');
@@ -108,5 +227,10 @@ abstract class ServiceController extends BaseController
     public static function getTemplateDirectories(): array
     {
         return [];
+    }
+
+    protected function getContentSecurityPolicy(): string
+    {
+        return "default-src 'none'; frame-ancestors 'none'";
     }
 }

@@ -3,11 +3,11 @@
 namespace Src\Controller;
 
 use CoreDB\Kernel\BaseController;
-use CoreDB\Kernel\ConfigurationManager;
 use CoreDB\Kernel\Messenger;
-use Src\Entity\ResetPassword;
 use Src\Entity\Translation;
 use Src\Form\ResetPasswordForm;
+use Src\Form\VerifyResetOtpForm;
+use Src\Lib\PasswordResetService;
 
 class ResetPasswordController extends BaseController
 {
@@ -18,6 +18,7 @@ class ResetPasswordController extends BaseController
         parent::__construct($arguments);
         $this->setTitle(Translation::getTranslation("reset_password"));
     }
+
     public function getTemplateFile(): string
     {
         return "page-login.twig";
@@ -27,25 +28,28 @@ class ResetPasswordController extends BaseController
     {
         return !\CoreDB::currentUser()->isLoggedIn();
     }
+
     public function preprocessPage()
     {
+        $userId = $_GET["USER"] ?? null;
+        $key = $_GET["KEY"] ?? null;
 
-        if (!$_GET) {
-            $this->createMessage(Translation::getTranslation("link_used"), Messenger::ERROR);
-        } elseif (isset($_GET["USER"]) && isset($_GET["KEY"])) {
-            $reset_password_queue = ResetPassword::get(["user" => $_GET["USER"], "key" => $_GET["KEY"]]);
-            if (!$reset_password_queue) {
+        if (is_string($userId) && $userId !== "" && is_string($key) && $key !== "") {
+            $service = new PasswordResetService();
+            $user = $service->validateResetToken($userId, $key);
+            if (!$user) {
                 $this->createMessage(Translation::getTranslation("link_used"), Messenger::ERROR);
+                $this->form = new VerifyResetOtpForm();
+                $this->form->processForm();
             } else {
-                $userClass = ConfigurationManager::getInstance()->getEntityInfo("users")["class"];
-                $user = $userClass::get($_GET["USER"]);
-                $this->form = new ResetPasswordForm($user);
+                $this->form = new ResetPasswordForm($user, $key);
                 $this->form->processForm();
             }
+            return;
         }
-        if (!$this->form) {
-            $this->form = new ResetPasswordForm();
-        }
+
+        $this->form = new VerifyResetOtpForm();
+        $this->form->processForm();
     }
 
     protected function addDefaultJsFiles()

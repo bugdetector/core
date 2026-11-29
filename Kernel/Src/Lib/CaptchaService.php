@@ -14,13 +14,12 @@ class CaptchaService
 
     private function generateCaptchaString($length)
     {
-        $string = substr(
-            str_shuffle(
-                self::getPermittedChars()
-            ),
-            0,
-            $length
-        );
+        $chars = self::getPermittedChars();
+        $maxIndex = strlen($chars) - 1;
+        $string = '';
+        for ($i = 0; $i < $length; $i++) {
+            $string .= $chars[random_int(0, $maxIndex)];
+        }
         $_SESSION[self::CAPTCHA_KEY] = $string;
         return $string;
     }
@@ -73,9 +72,9 @@ class CaptchaService
         for ($i = 0; $i < $this->lenght; $i++) {
             imagestring(
                 $image,
-                20,
-                $initial + $i * $letterSpace,
-                random_int(5, 35),
+                5,
+                (int) round($initial + $i * $letterSpace),
+                random_int(5, 30),
                 $captchaString[$i],
                 $black
             );
@@ -84,11 +83,25 @@ class CaptchaService
     }
 
     /**
-     * @param string $captchaValue
+     * Validates and consumes the session CAPTCHA in constant time.
+     *
+     * @param mixed $captchaValue
      *  Captcha text that user entered.
      */
-    public static function validateCaptcha($captchaValue)
+    public static function validateCaptcha($captchaValue): bool
     {
-        return @$_SESSION[self::CAPTCHA_KEY] == $captchaValue;
+        $expected = $_SESSION[self::CAPTCHA_KEY] ?? null;
+        unset($_SESSION[self::CAPTCHA_KEY]);
+
+        if (!is_string($expected) || $expected === '' || !is_string($captchaValue)) {
+            return false;
+        }
+
+        $submitted = strtoupper(trim($captchaValue));
+        if ($submitted === '') {
+            return false;
+        }
+
+        return hash_equals(strtoupper($expected), $submitted);
     }
 }

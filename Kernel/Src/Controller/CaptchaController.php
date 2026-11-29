@@ -16,7 +16,8 @@ class CaptchaController extends ServiceController
         $this->response_type = self::RESPONSE_TYPE_RAW;
         $captchaService = new CaptchaService();
         $image = $captchaService->generateCaptchaImage();
-        header('Content-type: image/png');
+        header('Content-Type: image/png');
+        header('Cache-Control: no-store, no-cache, must-revalidate');
         imagepng($image);
         imagedestroy($image);
     }

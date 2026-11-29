@@ -9,6 +9,7 @@
         "symfony/event-dispatcher": "^8.1",
         "peppeocchi/php-cron-scheduler": "^4.0",
         "kreait/firebase-php": "^8.6",
+        "firebase/php-jwt": "^7.0",
         "symfony/dotenv": "^8.1",
         "twig/intl-extra": "^3.30",
         "ext-intl": "*"

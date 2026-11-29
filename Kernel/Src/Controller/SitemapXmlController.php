@@ -26,7 +26,11 @@ class SitemapXmlController extends ServiceController
     {
         $this->response_type = self::RESPONSE_TYPE_RAW;
         header("Content-Type: application/xml");
-        $xmlEntityClasses = Yaml::parseFile(__DIR__ . "/../../../config/xmlsitemap_config.yml");
+        $configPath = __DIR__ . "/../../../config/xmlsitemap_config.yml";
+        $xmlEntityClasses = is_file($configPath) ? Yaml::parseFile($configPath) : [];
+        if (!is_array($xmlEntityClasses)) {
+            $xmlEntityClasses = [];
+        }
         $xml = new SimpleXMLElement(
             "<?xml version='1.0' encoding='utf-8'?>" .
             "<urlset xmlns='http://www.sitemaps.org/schemas/sitemap/0.9'></urlset>"
@@ -36,6 +40,9 @@ class SitemapXmlController extends ServiceController
          * @var XMLSitemapEntityInterface
          */
         foreach ($xmlEntityClasses as $xmlEntity) {
+            if (!is_string($xmlEntity) || !class_exists($xmlEntity)) {
+                continue;
+            }
             foreach ($xmlEntity::getXmlSitemapUrls() as $xmlSitemapUrl) {
                 $url = $xml->addChild("url");
                 $url->addChild("loc", $xmlSitemapUrl->loc);
