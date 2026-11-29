@@ -40,6 +40,11 @@ class ForgetPasswordForm extends Form
         return "forget_password_form";
     }
 
+    protected function getSingleValueFields(): array
+    {
+        return ["email", "captcha"];
+    }
+
     public function getTemplateFile(): string
     {
         return "forget-password-form.twig";

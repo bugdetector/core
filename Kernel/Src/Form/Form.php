@@ -4,6 +4,7 @@ namespace Src\Form;
 
 use CoreDB\Kernel\Environment;
 use CoreDB\Kernel\Messenger;
+use CoreDB\Kernel\ServiceController;
 use Src\Entity\Cache;
 use Src\Entity\Translation;
 use Src\Entity\User;
@@ -55,7 +56,12 @@ abstract class Form extends View
             is_string($this->request["form_id"]) &&
             $this->request["form_id"] === $this->getFormId()
         ) {
-            if ($this->checkCsrfToken() && $this->validate() && empty($this->errors)) {
+            if (
+                $this->validateScalarFields() &&
+                $this->checkCsrfToken() &&
+                $this->validate() &&
+                empty($this->errors)
+            ) {
                 $this->submit();
             }
             if (!empty($this->errors)) {
@@ -69,6 +75,61 @@ abstract class Form extends View
         }
     }
 
+    /**
+     * Form-specific fields that must be single scalar strings (no arrays or duplicate URL-encoded parameters).
+     * CSRF fields ("form_id", "form_build_id", "form_token") are validated directly in checkCsrfToken().
+     *
+     * @return string[]
+     */
+    protected function getSingleValueFields(): array
+    {
+        return [];
+    }
+
+    /**
+     * Rejects array-form or duplicate parameters for form-specific single-value fields with HTTP 400.
+     */
+    protected function validateScalarFields(): bool
+    {
+        $singleFields = $this->getSingleValueFields();
+        if (empty($singleFields)) {
+            return true;
+        }
+
+        foreach ($singleFields as $field) {
+            if (array_key_exists($field, $this->request) && !is_string($this->request[$field])) {
+                $this->setError($field, Translation::getTranslation("invalid_operation"));
+                http_response_code(400);
+                return false;
+            }
+        }
+
+        $rawEncoded = $this->getRawUrlEncodedInput();
+        if ($rawEncoded !== "" && ServiceController::hasDuplicateUrlEncodedParams($rawEncoded, $singleFields)) {
+            $this->setError("form_id", Translation::getTranslation("invalid_operation"));
+            http_response_code(400);
+            return false;
+        }
+
+        return true;
+    }
+
+    protected function getRawUrlEncodedInput(): string
+    {
+        if ($this->method === "GET") {
+            return (string) ($_SERVER["QUERY_STRING"] ?? "");
+        }
+        if ($this->method === "POST") {
+            $contentType = strtolower((string) ($_SERVER["CONTENT_TYPE"] ?? ""));
+            if (str_contains($contentType, "application/x-www-form-urlencoded")) {
+                $rawBody = file_get_contents("php://input");
+                return is_string($rawBody) ? $rawBody : "";
+            }
+        }
+
+        return "";
+    }
+
     protected function restoreValues()
     {
         foreach ($this->fields as $field_name => $field) {
@@ -77,7 +138,8 @@ abstract class Form extends View
                     $field_name,
                     ["form_id", "form_build_id", "form_token"]
                 ) &&
-                isset($this->request[$field_name])
+                isset($this->request[$field_name]) &&
+                !($field instanceof InputWidget && !is_scalar($this->request[$field_name]))
             ) {
                 $this->fields[$field_name]->setValue($this->request[$field_name]);
             }
@@ -179,11 +241,33 @@ abstract class Form extends View
 
     protected function checkCsrfToken(): bool
     {
+        $formId = $this->request["form_id"] ?? null;
         $formBuildId = $this->request["form_build_id"] ?? null;
         $formToken = $this->request["form_token"] ?? null;
 
-        if (!is_string($formBuildId) || $formBuildId === "" || !is_string($formToken) || $formToken === "") {
+        if (
+            !is_string($formId) ||
+            $formId === "" ||
+            !is_string($formBuildId) ||
+            $formBuildId === "" ||
+            !is_string($formToken) ||
+            $formToken === ""
+        ) {
             $this->csrfTokenCheckFailed();
+            http_response_code(400);
+            return false;
+        }
+
+        $rawEncoded = $this->getRawUrlEncodedInput();
+        if (
+            $rawEncoded !== "" &&
+            ServiceController::hasDuplicateUrlEncodedParams(
+                $rawEncoded,
+                ["form_id", "form_build_id", "form_token"]
+            )
+        ) {
+            $this->csrfTokenCheckFailed();
+            http_response_code(400);
             return false;
         }
 

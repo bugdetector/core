@@ -15,6 +15,7 @@ abstract class ServiceController extends BaseController
     public $messages = [];
     public $method;
     public $response_type = self::RESPONSE_TYPE_JSON;
+    protected string $rawInput = "";
 
     /**
      * ServiceController class construction
@@ -26,7 +27,7 @@ abstract class ServiceController extends BaseController
         $this->sendSecurityHeaders();
         header('Access-Control-Allow-Origin: ' . FRONTEND_URL);
         header("Access-Control-Allow-Credentials: true");
-        if ($_SERVER['REQUEST_METHOD'] == 'OPTIONS') {
+        if (($_SERVER['REQUEST_METHOD'] ?? 'GET') == 'OPTIONS') {
             if (isset($_SERVER['HTTP_ACCESS_CONTROL_REQUEST_METHOD'])) {
                 // may also be using PUT, PATCH, HEAD etc
                 header("Access-Control-Allow-Methods: GET, POST, OPTIONS");
@@ -37,14 +38,16 @@ abstract class ServiceController extends BaseController
             }
             exit(0);
         }
-        if ($data = json_decode(file_get_contents('php://input'), true)) {
-            $_POST += $data;
+        $rawInput = file_get_contents('php://input');
+        $this->rawInput = is_string($rawInput) ? $rawInput : "";
+        if ($this->rawInput !== "") {
+            $data = json_decode($this->rawInput, true);
+            if (is_array($data)) {
+                $_POST += $data;
+            }
         }
         $this->arguments = $arguments;
         $this->method = isset($this->arguments[0]) ? $this->arguments[0] : null;
-        if ($data = json_decode(file_get_contents('php://input'), true)) {
-            $_POST += $data;
-        }
     }
 
     /**
@@ -140,9 +143,107 @@ abstract class ServiceController extends BaseController
         $this->messages[$type][] = $message;
     }
 
+    /**
+     * Parameter names that must never appear more than once or as arrays (HTTP Parameter Pollution defense).
+     *
+     * @return string[]
+     */
+    protected function getSingleValueParams(): array
+    {
+        return [
+            "username",
+            "email",
+            "password",
+            "password2",
+            "password_again",
+            "otp",
+            "form_id",
+            "form_build_id",
+            "form_token",
+            "token",
+        ];
+    }
+
+    /**
+     * Detects duplicate or array-form URL-encoded parameters for protected single-value keys.
+     *
+     * @param string $rawEncoded
+     * @param string[] $singleValueKeys
+     */
+    public static function hasDuplicateUrlEncodedParams(string $rawEncoded, array $singleValueKeys): bool
+    {
+        if ($rawEncoded === "" || empty($singleValueKeys)) {
+            return false;
+        }
+
+        $lookup = array_flip($singleValueKeys);
+        $seen = [];
+        foreach (explode("&", $rawEncoded) as $pair) {
+            if ($pair === "") {
+                continue;
+            }
+            $rawKey = explode("=", $pair, 2)[0];
+            $decodedKey = urldecode($rawKey);
+            $baseKey = preg_replace('/\[.*$/', '', $decodedKey);
+            if (!isset($lookup[$baseKey])) {
+                continue;
+            }
+            if ($decodedKey !== $baseKey) {
+                return true;
+            }
+            if (isset($seen[$baseKey])) {
+                return true;
+            }
+            $seen[$baseKey] = true;
+        }
+
+        return false;
+    }
+
+    /**
+     * Checks query string, URL-encoded body, $_GET, and $_POST for polluted or non-scalar auth/form parameters.
+     */
+    protected function hasParameterPollution(): bool
+    {
+        $singleValueKeys = $this->getSingleValueParams();
+
+        foreach ($singleValueKeys as $key) {
+            if (
+                (array_key_exists($key, $_POST) && is_array($_POST[$key])) ||
+                (array_key_exists($key, $_GET) && is_array($_GET[$key]))
+            ) {
+                return true;
+            }
+        }
+
+        $queryString = (string) ($_SERVER["QUERY_STRING"] ?? "");
+        if (self::hasDuplicateUrlEncodedParams($queryString, $singleValueKeys)) {
+            return true;
+        }
+
+        $contentType = strtolower((string) ($_SERVER["CONTENT_TYPE"] ?? ""));
+        if (
+            $this->rawInput !== "" &&
+            str_contains($contentType, "application/x-www-form-urlencoded") &&
+            self::hasDuplicateUrlEncodedParams($this->rawInput, $singleValueKeys)
+        ) {
+            return true;
+        }
+
+        return false;
+    }
+
     public function processPage()
     {
         $response_data = ["data" => null];
+        if ($this->hasParameterPollution()) {
+            http_response_code(400);
+            $this->createMessage(Translation::getTranslation("invalid_operation"));
+            $response_data["messages"] = $this->messages;
+            header("Content-Type: application/json");
+            echo json_encode($response_data);
+            return;
+        }
         if ($this->method && method_exists($this, $this->method)) {
             try {
                 $response = $this->{$this->method}();
