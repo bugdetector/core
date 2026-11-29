@@ -47,6 +47,11 @@ class LoginForm extends Form
         return "login_form";
     }
 
+    protected function getSingleValueFields(): array
+    {
+        return ["username", "password"];
+    }
+
     public function getTemplateFile(): string
     {
         return "login-form.twig";
