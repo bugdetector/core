@@ -230,6 +230,8 @@ abstract class BaseController implements ControllerInterface
             "default-src 'self'",
             "script-src 'self' 'nonce-{$this->cspNonce}'",
             "style-src 'self' 'nonce-{$this->cspNonce}'",
+            "style-src-elem 'self' 'nonce-{$this->cspNonce}'",
+            "style-src-attr 'unsafe-inline'",
             "img-src 'self' data: blob:",
             "font-src 'self' data:",
             "connect-src 'self'",
