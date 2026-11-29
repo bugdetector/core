@@ -28,6 +28,8 @@ class InputWidget extends FormWidget
         $this->type = $type;
         if ($type == "checkbox") {
             \CoreDB::controller()->addJsFiles("assets/js/components/checkbox.js");
+        } elseif ($type == "password") {
+            \CoreDB::controller()->addJsFiles("assets/js/components/password_toggle.js");
         } elseif ($type == "file") {
             \CoreDB::controller()->addJsFiles([
                 "assets/js/components/file_input.js",
