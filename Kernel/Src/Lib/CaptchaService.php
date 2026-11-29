@@ -72,9 +72,9 @@ class CaptchaService
         for ($i = 0; $i < $this->lenght; $i++) {
             imagestring(
                 $image,
-                20,
-                $initial + $i * $letterSpace,
-                random_int(5, 35),
+                5,
+                (int) round($initial + $i * $letterSpace),
+                random_int(5, 30),
                 $captchaString[$i],
                 $black
             );
