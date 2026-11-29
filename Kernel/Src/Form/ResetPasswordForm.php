@@ -47,6 +47,11 @@ class ResetPasswordForm extends Form
         return "reset_password_form";
     }
 
+    protected function getSingleValueFields(): array
+    {
+        return ["password", "password2"];
+    }
+
     public function getTemplateFile(): string
     {
         return "reset-password-form.twig";

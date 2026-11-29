@@ -51,6 +51,11 @@ class VerifyResetOtpForm extends Form
         return "verify_reset_otp_form";
     }
 
+    protected function getSingleValueFields(): array
+    {
+        return ["email", "otp"];
+    }
+
     public function getTemplateFile(): string
     {
         return "verify-reset-otp-form.twig";
