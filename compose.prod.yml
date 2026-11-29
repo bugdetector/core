@@ -18,8 +18,8 @@ x-app-runtime: &app_runtime
   volumes:
     # Fails instead of silently creating an empty directory when the file is missing.
     - type: bind
-      source: ./.env.prod.local
-      target: /var/www/app/.env.prod.local
+      source: ./.env.${APP_ENV:-prod}.local
+      target: /var/www/app/.env.${APP_ENV:-prod}.local
       read_only: true
       bind:
         create_host_path: false
@@ -42,6 +42,7 @@ services:
     volumes:
       # Read-only: a missing certificate stops nginx instead of generating a self-signed one.
       - ./docker/nginx/certs:/etc/nginx/certs:ro
+      - ./public_html:/var/www/app/public_html:rw
 
 volumes:
   uploads:

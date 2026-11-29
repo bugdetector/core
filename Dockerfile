@@ -23,7 +23,15 @@ CMD ["php-fpm"]
 
 # Local development: the project is bind-mounted by compose.override.yml.
 FROM app-base AS app-dev
-RUN cp "$PHP_INI_DIR/php.ini-development" "$PHP_INI_DIR/php.ini"
+ARG APP_ENV=dev
+COPY docker/php/xdebug.ini /tmp/xdebug.ini
+RUN cp "$PHP_INI_DIR/php.ini-development" "$PHP_INI_DIR/php.ini" \
+    && if [ "$APP_ENV" = "dev" ]; then \
+        install-php-extensions xdebug \
+        && mv /tmp/xdebug.ini "$PHP_INI_DIR/conf.d/zz-xdebug.ini"; \
+    else \
+        rm -f /tmp/xdebug.ini; \
+    fi
 
 
 # Production: code and dependencies are baked into the image.
@@ -48,6 +56,8 @@ FROM nginx:stable-alpine AS web
 
 RUN apk add --no-cache openssl
 COPY docker/nginx/default.conf /etc/nginx/conf.d/default.conf
+COPY docker/nginx/ssl.conf /etc/nginx/conf.d/ssl.conf
+COPY docker/nginx/app.conf.inc /etc/nginx/conf.d/app.conf.inc
 COPY --chmod=755 docker/nginx/10-ssl-certificate.sh /docker-entrypoint.d/10-ssl-certificate.sh
 # Paths must match the app container: nginx sends SCRIPT_FILENAME to php-fpm.
 COPY public_html /var/www/app/public_html

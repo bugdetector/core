@@ -8,6 +8,10 @@ services:
   php:
     build:
       target: app-dev
+      args:
+        APP_ENV: ${APP_ENV:-dev}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     volumes:
       - .:/var/www/app
     environment:
@@ -16,6 +20,8 @@ services:
       ADMIN_EMAIL: admin@example.com
       ADMIN_NAME: Administrator
       ADMIN_PASSWORD: admin
+      XDEBUG_MODE: ${XDEBUG_MODE:-debug}
+      PHP_IDE_CONFIG: serverName=coredb-docker
     depends_on:
       mysql:
         condition: service_healthy
