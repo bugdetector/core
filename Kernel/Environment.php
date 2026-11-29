@@ -53,6 +53,7 @@ class Environment
         if ($trustedHosts = self::get("TRUSTED_HOSTS")) {
             define("TRUSTED_HOSTS", $trustedHosts);
         }
+        define("TRUSTED_PROXIES", self::getList("TRUSTED_PROXIES"));
 
         define("APP_LANGUAGE", self::get("APP_LANGUAGE"));
         define("APP_URL", rtrim(self::get("APP_URL"), "/"));
@@ -62,6 +63,7 @@ class Environment
         define("LOGIN_POLICY", self::get("LOGIN_POLICY"));
         define("LOGIN_POLICY_ROLES", self::getList("LOGIN_POLICY_ROLES"));
         define("REMEMBER_ME_TIMEOUT", self::get("REMEMBER_ME_TIMEOUT"));
+        define("PASSWORD_RESET_COOLDOWN_SECONDS", max(0, (int) self::get("PASSWORD_RESET_COOLDOWN_SECONDS")));
 
         define("HTTP_AUTH_ENABLED", self::getBool("HTTP_AUTH_ENABLED"));
         define("HTTP_AUTH_USERNAME", self::get("HTTP_AUTH_USERNAME"));

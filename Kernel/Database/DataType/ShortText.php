@@ -28,6 +28,9 @@ class ShortText extends DataTypeAbstract
         if (!$this->isNull) {
             $widget->addAttribute("required", "true");
         }
+        if (is_numeric($this->length) && (int) $this->length > 0) {
+            $widget->addAttribute("maxlength", (string) (int) $this->length);
+        }
         return $widget;
     }
 

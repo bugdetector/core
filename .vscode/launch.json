@@ -5,6 +5,15 @@
     "version": "0.2.0",
     "configurations": [
         {
+            "name": "Listen docker Xdebug",
+            "type": "php",
+            "request": "launch",
+            "port": 9003,
+            "pathMappings": {
+                "/var/www/app": "${workspaceFolder}"
+            }
+        },
+        {
             "name": "Listen for XDebug",
             "type": "php",
             "request": "launch",

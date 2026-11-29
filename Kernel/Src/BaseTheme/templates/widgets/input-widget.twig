@@ -27,6 +27,13 @@
 		<input type="hidden" name='{{ widget.name }}' id="file_{{ widget.attributes["id"] }}" data-key="{{ widget.fileKey.createToken() }}" data-label="{{ widget.label }}" value='{{ widget.value }}'>
 		<input type='{{ widget.type }}' class='{{ widget.classes|join(" ") }} asyncronous' {{ widget.renderAttributes()|raw }} data-file-for="file_{{ widget.attributes["id"] }}"
 		/>
+	{% elseif widget.type == "password" %}
+		<div class="position-relative">
+			<input type='{{ widget.type }}' name='{{ widget.name }}' class='{{ widget.classes|join(" ") }} pe-12' {{ widget.renderAttributes()|raw }} value='{{ widget.value }}'/>
+			<button class="btn btn-sm btn-icon position-absolute translate-middle-y top-50 end-0 me-2 password-toggle" type="button" aria-label="Toggle password visibility">
+				<i class="fa fa-eye fs-5 text-muted"></i>
+			</button>
+		</div>
 	{% else %}
 		<input type='{{ widget.type }}' name='{{ widget.name }}' class='{{ widget.classes|join(" ") }}' {{ widget.renderAttributes()|raw }} value='{{ widget.value }}'/>
 	{% endif %}

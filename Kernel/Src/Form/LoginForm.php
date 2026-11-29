@@ -14,6 +14,7 @@ class LoginForm extends Form
 {
     protected const PASSWORD_FALSE_COUNT = "PASSWORD_FALSE_COUNT";
     protected const LOGIN_UNTRUSTED_ACTIONS = "LOGIN_UNTRUSTED_ACTIONS";
+    private const DUMMY_PASSWORD_HASH = '$2y$10$usesomesillystringfore7hnbRJHxXVLeakoG8K30oukPsA.ztMG';
     public string $method = "POST";
 
     protected ?User $user;
@@ -56,27 +57,27 @@ class LoginForm extends Form
         //if ip address is blocked not let to login
         if (User::isIpAddressBlocked()) {
             $this->setError("username", Translation::getTranslation("ip_blocked"));
+            return false;
         }
+
+        $username = $this->request["username"] ?? null;
+        $password = $this->request["password"] ?? null;
+        if (!is_string($username) || !is_string($password) || trim($username) === "" || $password === "") {
+            $this->setError("password", Translation::getTranslation("wrong_credidental"));
+            return false;
+        }
+
+        $username = trim($username);
         $userClass = ConfigurationManager::getInstance()->getEntityInfo("users")["class"];
-        $this->user = $userClass::getUserByUsername($this->request["username"]) ?:
-                    $userClass::getUserByEmail($this->request["username"]);
-        if ($this->user && $this->user->status->getValue() != User::STATUS_ACTIVE) {
-            switch ($this->user->status->getValue()) {
-                case User::STATUS_BLOCKED:
-                    $this->setError("username", Translation::getTranslation("account_blocked"));
-                    break;
-                case User::STATUS_BANNED:
-                    $this->setError("username", Translation::getTranslation("account_banned"));
-                    break;
-            }
-        }
+        $this->user = $userClass::getUserByUsername($username) ?:
+            $userClass::getUserByEmail($username);
 
         //if login fails for more than 10 times block this ip
         if (isset($_SESSION[self::LOGIN_UNTRUSTED_ACTIONS]) && $_SESSION[self::LOGIN_UNTRUSTED_ACTIONS] > 10) {
             if (User::getLoginTryCountOfIp() > 10) {
                 User::blockIpAddress();
             }
-            if (User::getLoginTryCountOfUser($this->request["username"]) > 10) {
+            if ($this->user && User::getLoginTryCountOfUser($username) > 10) {
                 //blocking user
                 $this->user->map([
                     "status" => User::STATUS_BLOCKED
@@ -85,10 +86,15 @@ class LoginForm extends Form
             }
             $this->setError("username", Translation::getTranslation("ip_blocked"));
         }
-        if (
-            empty($this->errors) &&
-            (!$this->user || !password_verify($this->request["password"], $this->user->password))
-        ) {
+
+        $storedHash = $this->user ? $this->user->password->getValue() : null;
+        $passwordHash = (is_string($storedHash) && $storedHash !== "")
+            ? $storedHash
+            : self::DUMMY_PASSWORD_HASH;
+        $passwordValid = password_verify($password, $passwordHash);
+        $accountActive = $this->user && $this->user->status->getValue() === User::STATUS_ACTIVE;
+
+        if (empty($this->errors) && (!$accountActive || !$passwordValid)) {
             if (isset($_SESSION[self::LOGIN_UNTRUSTED_ACTIONS])) {
                 $_SESSION[self::LOGIN_UNTRUSTED_ACTIONS]++;
                 if ($_SESSION[self::LOGIN_UNTRUSTED_ACTIONS] > 3) {
@@ -104,7 +110,7 @@ class LoginForm extends Form
             //Logging failed login actions
             $login_log = new Logins();
             $login_log->ip_address->setValue(User::getUserIp());
-            $login_log->username->setValue($_POST["username"]);
+            $login_log->username->setValue(mb_substr($username, 0, 255));
             $login_log->save();
             return false;
         }

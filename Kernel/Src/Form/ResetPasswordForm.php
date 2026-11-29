@@ -4,20 +4,22 @@ namespace Src\Form;
 
 use CoreDB\Kernel\ConfigurationManager;
 use Src\Controller\LoginController;
-use Src\Entity\Logins;
-use Src\Entity\ResetPassword;
 use Src\Entity\Translation;
 use Src\Entity\User;
 use Src\Form\Widget\InputWidget;
+use Src\Lib\PasswordResetService;
 
 class ResetPasswordForm extends Form
 {
     public string $method = "POST";
 
     private ?User $user;
-    public function __construct(?User $user = null)
+    private ?string $resetToken;
+
+    public function __construct(?User $user = null, ?string $resetToken = null)
     {
         $this->user = $user;
+        $this->resetToken = $resetToken;
         parent::__construct();
         $this->addClass("user");
         $this->addField(
@@ -52,48 +54,43 @@ class ResetPasswordForm extends Form
 
     public function validate(): bool
     {
-        if ($this->request["password"] != $this->request["password2"]) {
-            $this->setError("password", Translation::getTranslation("password_match_error"));
+        if (!$this->user || !$this->resetToken) {
+            $this->setError("password", Translation::getTranslation("link_used"));
+            return false;
         }
+
+        $password = $this->request["password"] ?? null;
+        $password2 = $this->request["password2"] ?? null;
+
+        if (!is_string($password) || !is_string($password2) || $password !== $password2) {
+            $this->setError("password", Translation::getTranslation("password_match_error"));
+            return false;
+        }
+
         $userClass = ConfigurationManager::getInstance()->getEntityInfo("users")["class"];
-        if (!$userClass::validatePassword($_POST["password"])) {
+        if (!$userClass::validatePassword($password)) {
             $this->setError("password", Translation::getTranslation("password_validation_error"));
         }
+
         return empty($this->errors);
     }
 
     public function submit()
     {
-        $this->user->map([
-            "password" => $this->request["password"],
-            "status" => User::STATUS_ACTIVE
-        ]);
-        $this->user->save();
-
-        $reset_password_queue = ResetPassword::get(["user" => $this->user->ID, "key" => $_GET["KEY"]]);
-        $reset_password_queue->delete();
-
-        \CoreDB::database()->delete(Logins::getTableName())
-        ->condition("username", $this->user->username)
-        ->condition("ip_address", $this->user->getUserIp(), "OR")
-        ->execute();
-
-        $message = Translation::getTranslation("password_reset_success");
-        $username = $this->user->getFullName();
-
-        $sent = \CoreDB::HTMLMail(
-            $this->user->email,
-            Translation::getTranslation("reset_password"),
-            $message,
-            $username
+        $service = new PasswordResetService();
+        $updated = $service->resetPassword(
+            $this->user->ID->getValue(),
+            (string) $this->resetToken,
+            (string) $this->request["password"]
         );
-        if ($sent) {
+
+        if ($updated) {
             $this->setMessage(
                 Translation::getTranslation("password_reset_success")
             );
-            \CoreDB::goto(LoginController::getUrl());
+            \CoreDB::goTo(LoginController::getUrl());
         } else {
-            $this->setError("email", Translation::getTranslation("an_error_occured"));
+            $this->setError("password", Translation::getTranslation("link_used"));
         }
     }
 }
