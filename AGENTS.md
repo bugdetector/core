@@ -8,7 +8,7 @@ auto-generated admin CRUD and Twig theming. This repository is the framework cor
 
 - PHP **8.4** exactly: `Pdo\Mysql` needs ≥ 8.4 and `kreait/firebase-php` supports ≤ 8.4.
   `composer.json` pins `config.platform.php` to 8.4 so the lock file always matches the Docker image.
-- Run PHP and console commands **inside the container**: `docker compose exec app <command>`.
+- Run PHP and console commands **inside the container**: `docker compose exec php <command>`.
 - Code style is PSR-12. `vendor/bin/phpcs` checks `App/` by default (see `phpcs.xml`).
 - Never commit secrets. Only `.env` is tracked, and it holds public development defaults.
 - After changing tables or data in the admin UI, run `config:export` so the YAML in `config/` stays the source of truth.
@@ -49,22 +49,23 @@ To add a setting: add it with a comment to `.env`, define the constant in `Envir
 
 ## Docker
 
-| File | Purpose |
-|---|---|
 Two containers: `web` (nginx) terminates HTTPS, serves static files from `public_html/` and passes every
-other request to `app` (php-fpm on port 9000) through `index.php`. Both use the same path, `/var/www/app`,
+other request to `php` (php-fpm on port 9000) through `index.php`. Both use the same path, `/var/www/app`,
 because nginx sends `SCRIPT_FILENAME` to php-fpm.
 
 | File | Purpose |
 |---|---|
-| `Dockerfile` | Targets `app-dev` (php-fpm, code bind-mounted), `app-prod` (code and vendor baked in), `web` (nginx + `public_html`) |
-| `compose.yml` | Shared `app` and `web` services; `web` publishes 80 and 443 and mounts `docker/nginx/certs` |
+| `Dockerfile` | Targets `app-dev` (php-fpm + Xdebug, code bind-mounted), `app-prod` (code and vendor baked in), `web` (nginx + `public_html`) |
+| `compose.yml` | Shared `php` and `web` services; `web` publishes 80 and 443 and mounts `docker/nginx/certs` |
 | `compose.override.example.yml` | Local only: bind mounts, self-signed certificate, MySQL 8.4, phpMyAdmin, first admin user. Copy to `compose.override.yml`. |
 | `compose.prod.yml` | Production: `APP_ENV=prod`, MySQL on the host via `host.docker.internal`, mounts `.env.prod.local`, certificates read-only |
-| `docker/entrypoint.sh` | app: installs vendor if missing, waits for the database, installs it when empty, starts php-fpm |
-| `docker/nginx/default.conf` | nginx version of `.htaccess_example`: 80 → 443 redirect, front controller, `/files` through `index.php`, hidden files denied |
+| `docker/entrypoint.sh` | `php`: installs vendor if missing, waits for the database, installs it when empty, starts php-fpm |
+| `docker/nginx/default.conf` | nginx version of `.htaccess_example`: 80 → 443 redirect, TLS & fallback security headers, front controller, `/files` through `index.php`, hidden files denied |
+| `docker/nginx/ssl.conf` | HTTPS server block (`443 ssl`, mounts `/etc/nginx/certs`) including `app.conf.inc` |
+| `docker/nginx/app.conf.inc` | Shared nginx location/fastcgi rules (`root /var/www/app/public_html`, `/files`, `php:9000`) |
 | `docker/nginx/10-ssl-certificate.sh` | Uses `certs/cert.pem` + `key.pem`; generates a self-signed pair only when `SSL_SELF_SIGNED=true` (local) |
 | `docker/php/app.ini` | PHP limits (memory, upload size, …); keep `post_max_size` in sync with nginx `client_max_body_size` |
+| `docker/php/xdebug.ini` | Xdebug 3 config for `app-dev` (`XDEBUG_MODE` overridable in `compose.override.yml`/`.env`) |
 | `docker/php/fpm-pool.conf` | `clear_env = no` |
 
 Local: `cp compose.override.example.yml compose.override.yml && docker compose up`.
@@ -125,6 +126,7 @@ Access control examples: `\CoreDB::currentUser()->isLoggedIn()`, `\CoreDB::curre
 3. "Tabloyu sınıf olarak dışa aktar" exports a PHP model; put it in `App/Entity/`.
 4. Add relationships to `config/entity_config.yml` if needed.
 5. Run `config:export`.
+6. If the table includes `File` fields or `LongText` (`html-editor`) images meant for guests or non-admin users, create/update `App\Controller\FilesController` (extending `Src\Controller\FilesController`) to allow `checkAccess()` and whitelist the `"{$tableName}/"` `file_path` prefix for `File::STATUS_PERMANENT` records in `canAccessFile()`; otherwise requests return `403`.
 
 ### Table structure YAML (`config/table_structure/{table}.yml`)
 
@@ -188,6 +190,7 @@ $user = User::get(["email" => $email]);
 ```
 
 Admin list/edit screens are under "Varlıklar" → `<entity_name>`. Give entities readable names with translation keys matching the entity name.
+Note that `User::insert()` and `User::update()` enforce `User::MAX_USERNAME_LENGTH` (20 chars) and `User::validateEmail()` (any seed or test fixture must respect the 20-char limit).
 
 ### Viewable queries
 
@@ -215,6 +218,8 @@ $this->form->processForm(); // submit, validation, redirect
 ```
 
 - CSRF is handled automatically. Errors: `setError($field, $message)`. Input: `$this->request[$field]`.
+- Scalar/HPP protection: override `getSingleValueFields()` to reject array-form or duplicate URL-encoded parameters with HTTP 400 (already enforced on auth forms).
+- Password reset flow: `ForgetPasswordForm` requires a `CaptchaWidget` (`{{ form.fields.captcha }}` must be rendered in any custom `forget-password-form.twig` override) and redirects to `/reset_password/` (`VerifyResetOtpForm` / `verify-reset-otp-form.twig`) before `ResetPasswordForm`.
 - Widgets: `InputWidget::create("email")->setType("email")->setLabel(...)->addClass(...)->addAttribute(...)`.
 - `addClass("html-editor")` turns a textarea into a TinyMCE editor.
 
@@ -293,7 +298,7 @@ class Product extends Model implements TranslatableInterface
 
 ## Console commands
 
-Run with `docker compose exec app php bin/console.php <command>`.
+Run with `docker compose exec php php bin/console.php <command>`.
 
 | Command | Purpose |
 |---|---|
@@ -319,17 +324,26 @@ Run with `docker compose exec app php bin/console.php <command>`.
 ```bash
 git pull
 docker compose -f compose.yml -f compose.prod.yml up -d --build
-docker compose -f compose.yml -f compose.prod.yml exec app php bin/console.php config:import
-docker compose -f compose.yml -f compose.prod.yml exec app php bin/console.php clear:cache
+docker compose -f compose.yml -f compose.prod.yml exec php php bin/console.php config:import
+docker compose -f compose.yml -f compose.prod.yml exec php php bin/console.php clear:cache
 ```
 
 The Twig cache lives inside the container and starts empty with every new image.
 
 ## Security notes
 
-- XSS: `CoreDB::cleanXSS()`. CSRF tokens are added to forms automatically. Queries go through the ORM's prepared statements.
-- Sessions support "remember me" tokens and login policies (`LOGIN_POLICY`).
-- Uploads live in `public_html/files/` and are served through `index.php`.
+- XSS: `CoreDB::cleanXSS()`. CSRF tokens are added to forms automatically, and `ServiceController` validates `Origin`/`Referer` (`validateOrigin()`). Queries go through the ORM's prepared statements.
+- Non-dev error disclosure: when `!Environment::isDev()` (`staging`/`prod`), uncaught exceptions and SQLSTATE details are logged (`error_log`) instead of shown in HTTP responses.
+- Sessions & tokens: sessions support "remember me" tokens (`SameSite=Lax`, `HttpOnly`) and login policies (`LOGIN_POLICY`). `Src\JWT` uses HMAC-SHA (`HS256` with `HASH_SALT`) and `verifyActionToken()` for short-lived action tokens.
+- **CSP & security headers (`BaseController` / `ServiceController`)**: `sendSecurityHeaders()` sets `X-Content-Type-Options: nosniff`, `Referrer-Policy`, `Permissions-Policy`, COOP/CORP, `X-Frame-Options: SAMEORIGIN`, HSTS on HTTPS, and a strict `Content-Security-Policy` (`default-src 'self'`, per-request `'nonce-...'` for `script-src`/`style-src`/`style-src-elem`, `img-src 'self' data: blob:`, `connect-src 'self'`, `object-src 'none'`).
+  - Custom Twig inline `<script>` / `<style>` tags must include `nonce="{{ controller.cspNonce }}"` (see `Kernel/Src/BaseTheme/templates/header.twig` and `scripts.twig`). If using Turbo, add `<meta name="csp-nonce" content="{{ controller.cspNonce }}"/>` for its injected styles.
+  - Inline JS event handlers (`onclick=`, `onchange=`, etc.) are blocked by CSP (`script-src-attr`); bind events in external JS / Stimulus controllers.
+  - External scripts, styles, APIs, iframes (`frame-src`), or external POST endpoints (`form-action`) require overriding `getContentSecurityPolicy()` on the controller.
+- **Uploaded files (`Src\Controller\FilesController`)**: uploads live in `public_html/files/` (`{table}/{field}/{hash}`) and are served through `index.php` (`/files/uploaded/...`).
+  - By default `checkAccess()` requires login, `canAccessFile()` allows only admins, the user's own `profile_photo`, and session-scoped temporary uploads (`$_SESSION["uploaded_file_ids"]`), and `uploaded()` sends `Cache-Control: private, no-store`.
+  - To serve public entity files (`File` columns or `LongText`/`html-editor` inline uploads), override `App\Controller\FilesController`: return `true` in `checkAccess()`, whitelist public table prefixes (`str_starts_with($filePath, "table/")` combined with `$file->status->getValue() === File::STATUS_PERMANENT`) in `canAccessFile()`, and leave non-whitelisted/temporary files restricted to admins/staff.
+  - **Caching public files**: since `parent::uploaded()` sets `Cache-Control: private, no-store` right before `readfile()`, override it for whitelisted public assets (for example via `header_register_callback()` checking `http_response_code() === 200` to emit `Cache-Control: public, max-age=604800`) while keeping private files and `403`/`404` responses uncached (`no-store`).
+  - Active/unsafe MIME types (`text/html`, `image/svg+xml`, JavaScript, XML) are forced to `Content-Disposition: attachment` (`INLINE_UNSAFE_MIME_TYPES`).
 - `HTTP_AUTH_ENABLED` protects the whole site with basic auth (useful for staging).
 
 See `docs/entity-translations.md` for usage examples, single-locale editing and nested translation forms.
