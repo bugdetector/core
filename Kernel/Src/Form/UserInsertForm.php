@@ -42,18 +42,19 @@ class UserInsertForm extends InsertForm
     {
         $parent_check = parent::validate();
         $entityData = $this->request[$this->object->entityName] ?? [];
+        $userClass = ConfigurationManager::getInstance()->getEntityInfo("users")["class"];
         if (
             isset($entityData["username"]) &&
-            (!is_string($entityData["username"]) || !User::validateUsername($entityData["username"]))
+            (!is_string($entityData["username"]) || !$userClass::validateUsername($entityData["username"]))
         ) {
             $this->setError(
                 $this->object->entityName . "[username]",
-                Translation::getTranslation("username_max_length", [User::MAX_USERNAME_LENGTH])
+                Translation::getTranslation("username_max_length", [$userClass::MAX_USERNAME_LENGTH])
             );
         }
         if (
             isset($entityData["email"]) &&
-            (!is_string($entityData["email"]) || !User::validateEmail($entityData["email"]))
+            (!is_string($entityData["email"]) || !$userClass::validateEmail($entityData["email"]))
         ) {
             $this->setError(
                 $this->object->entityName . "[email]",
@@ -76,7 +77,6 @@ class UserInsertForm extends InsertForm
                     Translation::getTranslation("password_match_error")
                 );
             }
-            $userClass = ConfigurationManager::getInstance()->getEntityInfo("users")["class"];
             if (
                 !$userClass::validatePassword($this->request[$this->object->entityName]["password"])
             ) {

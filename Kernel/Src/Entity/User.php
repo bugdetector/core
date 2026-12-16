@@ -206,13 +206,13 @@ class User extends Model
         $username = trim((string) $this->username->getValue());
         $email = trim((string) $this->email->getValue());
 
-        if (!self::validateUsername($username)) {
+        if (!static::validateUsername($username)) {
             throw new Exception(
-                Translation::getTranslation("username_max_length", [self::MAX_USERNAME_LENGTH])
+                Translation::getTranslation("username_max_length", [static::MAX_USERNAME_LENGTH])
             );
         } elseif (!$this->checkUsernameInsertAvailable()) {
             throw new Exception(Translation::getTranslation("username_exist"));
-        } elseif (!self::validateEmail($email)) {
+        } elseif (!static::validateEmail($email)) {
             throw new Exception(Translation::getTranslation("enter_valid_mail"));
         } elseif (!$this->checkEmailInsertAvailable()) {
             throw new Exception(Translation::getTranslation("email_not_available"));
@@ -230,12 +230,12 @@ class User extends Model
         $username = trim((string) $this->username->getValue());
         $email = trim((string) $this->email->getValue());
 
-        if ($username !== "" && !self::validateUsername($username)) {
+        if ($username !== "" && !static::validateUsername($username)) {
             throw new Exception(
-                Translation::getTranslation("username_max_length", [self::MAX_USERNAME_LENGTH])
+                Translation::getTranslation("username_max_length", [static::MAX_USERNAME_LENGTH])
             );
         }
-        if ($email !== "" && !self::validateEmail($email)) {
+        if ($email !== "" && !static::validateEmail($email)) {
             throw new Exception(Translation::getTranslation("enter_valid_mail"));
         }
         if (!$this->checkUsernameUpdateAvailable()) {
@@ -316,7 +316,7 @@ class User extends Model
     public static function validateEmail(string $email): bool
     {
         $email = trim($email);
-        if ($email === "" || mb_strlen($email) > self::MAX_EMAIL_LENGTH) {
+        if ($email === "" || mb_strlen($email) > static::MAX_EMAIL_LENGTH) {
             return false;
         }
 
@@ -326,7 +326,7 @@ class User extends Model
     public static function validateUsername(string $username): bool
     {
         $username = trim($username);
-        return $username !== "" && mb_strlen($username) <= self::MAX_USERNAME_LENGTH;
+        return $username !== "" && mb_strlen($username) <= static::MAX_USERNAME_LENGTH;
     }
 
     public static function validatePassword(string $password)
