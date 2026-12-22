@@ -344,6 +344,10 @@ The Twig cache lives inside the container and starts empty with every new image.
   - To serve public entity files (`File` columns or `LongText`/`html-editor` inline uploads), override `App\Controller\FilesController`: return `true` in `checkAccess()`, whitelist public table prefixes (`str_starts_with($filePath, "table/")` combined with `$file->status->getValue() === File::STATUS_PERMANENT`) in `canAccessFile()`, and leave non-whitelisted/temporary files restricted to admins/staff.
   - **Caching public files**: since `parent::uploaded()` sets `Cache-Control: private, no-store` right before `readfile()`, override it for whitelisted public assets (for example via `header_register_callback()` checking `http_response_code() === 200` to emit `Cache-Control: public, max-age=604800`) while keeping private files and `403`/`404` responses uncached (`no-store`).
   - Active/unsafe MIME types (`text/html`, `image/svg+xml`, JavaScript, XML) are forced to `Content-Disposition: attachment` (`INLINE_UNSAFE_MIME_TYPES`).
+- **Client IP & `TRUSTED_PROXIES` (`Src\Entity\User::getUserIp()`)**: `X-Forwarded-For` is ignored unless `REMOTE_ADDR` matches a CIDR/IP in `TRUSTED_PROXIES` (empty by default in `.env`). Behind a reverse proxy / Docker bridge / Cloudflare, configure `TRUSTED_PROXIES` in `.env.prod.local` (and forward `X-Forwarded-For` from any host proxy), otherwise all requests appear from the proxy/gateway IP and IP abuse-blocking locks out every user. Generate the line with Docker private subnets + Cloudflare's official ranges:
+  ```bash
+  echo "TRUSTED_PROXIES=127.0.0.1,::1,172.16.0.0/12,10.0.0.0/8,192.168.0.0/16,$({ curl -s https://www.cloudflare.com/ips-v4; echo; curl -s https://www.cloudflare.com/ips-v6; } | awk 'NF' | paste -sd, -)"
+  ```
 - `HTTP_AUTH_ENABLED` protects the whole site with basic auth (useful for staging).
 
 See `docs/entity-translations.md` for usage examples, single-locale editing and nested translation forms.

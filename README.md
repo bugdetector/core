@@ -73,10 +73,22 @@ nginx serves HTTPS on 443 and redirects 80 to it.
    DB_USER=core
    DB_PASSWORD=<strong password>
    TRUSTED_HOSTS=example.com
+   TRUSTED_PROXIES=127.0.0.1,::1,172.16.0.0/12
    ```
 
    The application refuses to start in production with the public `HASH_SALT` from `.env`.
    Keep the salt stable: changing it makes encrypted data unreadable.
+
+   If the app sits behind a reverse proxy (Docker bridge / host nginx) and/or Cloudflare, set `TRUSTED_PROXIES`
+   so `User::getUserIp()` resolves the real client IP from `X-Forwarded-For` instead of the proxy or Docker
+   gateway IP (otherwise failed login attempts will block the proxy IP for every user). Make sure any host
+   reverse proxy forwards `X-Forwarded-For` (`proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;`).
+
+   Generate a `TRUSTED_PROXIES` line with local/Docker private subnets and Cloudflare's current IPv4/IPv6 ranges:
+
+   ```bash
+   echo "TRUSTED_PROXIES=127.0.0.1,::1,172.16.0.0/12,10.0.0.0/8,192.168.0.0/16,$({ curl -s https://www.cloudflare.com/ips-v4; echo; curl -s https://www.cloudflare.com/ips-v6; } | awk 'NF' | paste -sd, -)"
+   ```
 
 2. Prepare MySQL on the host so the container can reach it:
 
